@@ -3,7 +3,7 @@ require 'spec_helper'
 
 describe LwebDocument do
   let(:response) do
-    JSON.parse(File.read(Rails.root.join('spec/fixtures/agent_search/hours.json')))
+    JSON.parse(File.read(Rails.root.join('spec/fixtures/google_agent_search/hours.json')))
   end
 
   def result_for(data)

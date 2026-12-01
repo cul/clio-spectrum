@@ -4,10 +4,10 @@ require 'spec_helper'
 # Live tests against Google Cloud Agent Search.
 # Requires APP_CONFIG google: agent_search_key, agent_search_project,
 # agent_search_engine.  Each uncached search is a billed query.
-describe 'Spectrum::SearchEngines::AgentSearch (live)' do
+describe 'Spectrum::SearchEngines::GoogleAgentSearch (live)' do
   describe 'Libraries Website search for "books"' do
     before(:each) do
-      @search_engine = Spectrum::SearchEngines::AgentSearch.new('q' => 'books')
+      @search_engine = Spectrum::SearchEngines::GoogleAgentSearch.new('q' => 'books')
     end
 
     it 'should get many items, successfully' do

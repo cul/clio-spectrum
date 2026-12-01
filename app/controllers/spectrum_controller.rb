@@ -378,7 +378,7 @@ class SpectrumController < ApplicationController
 
               # LIBSYS-8376 - Libraries Website search via Google Cloud Agent Search
               when 'lweb'
-                Spectrum::SearchEngines::AgentSearch.new(fixed_params)
+                Spectrum::SearchEngines::GoogleAgentSearch.new(fixed_params)
 
               when 'ac', 'ac_dissertations', 'ac_data', 'academic_commons'
                 # temporary support for 8/18 cutover to AC4

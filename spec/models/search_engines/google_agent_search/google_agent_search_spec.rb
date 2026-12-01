@@ -2,10 +2,10 @@
 require 'spec_helper'
 
 # Offline tests - the Agent Search HTTP call is stubbed with a recorded
-# response (spec/fixtures/agent_search/hours.json).
+# response (spec/fixtures/google_agent_search/hours.json).
 # See live_search_spec.rb for tests against the real service.
-describe Spectrum::SearchEngines::AgentSearch do
-  let(:fixture) { File.read(Rails.root.join('spec/fixtures/agent_search/hours.json')) }
+describe Spectrum::SearchEngines::GoogleAgentSearch do
+  let(:fixture) { File.read(Rails.root.join('spec/fixtures/google_agent_search/hours.json')) }
   let(:google_config) do
     {
       'agent_search_key'     => 'TEST-KEY',

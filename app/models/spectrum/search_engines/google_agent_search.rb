@@ -18,7 +18,7 @@ module Spectrum
     #     agent_search_key:     API key, restricted to the Discovery Engine API
     #     agent_search_project: Google Cloud project ID (e.g., libraries-dlst)
     #     agent_search_engine:  Agent Search app ID
-    class AgentSearch
+    class GoogleAgentSearch
       include Rails.application.routes.url_helpers
 
       ENDPOINT = 'https://discoveryengine.googleapis.com/v1/projects/%<project>s' \
@@ -62,7 +62,7 @@ module Spectrum
           @documents = Array(response['results']).map { |result| LwebDocument.new(result) }
           @count = response['totalSize'].to_i
         rescue StandardError => e
-          Rails.logger.error "[Spectrum][AgentSearch] search failed for q=#{@q.inspect} start=#{@start}: #{e.class}: #{e.message}"
+          Rails.logger.error "[Spectrum][GoogleAgentSearch] search failed for q=#{@q.inspect} start=#{@start}: #{e.class}: #{e.message}"
           @errors = ERROR_MESSAGE
           @documents = []
           @count = 0
@@ -140,7 +140,7 @@ module Spectrum
       def fetch_results
         cache_key = "agentsearch:lweb:#{@q};#{@rows};#{@start}"
         Rails.cache.fetch(cache_key, expires_in: CACHE_TTL) do
-          Rails.logger.debug "[Spectrum][AgentSearch] cache miss for #{cache_key}"
+          Rails.logger.debug "[Spectrum][GoogleAgentSearch] cache miss for #{cache_key}"
           post_search
         end
       end

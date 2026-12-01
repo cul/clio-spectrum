@@ -1,7 +1,7 @@
 # A single Libraries Website search result.
 #
 # Built from one entry of the "results" array returned by Google Cloud
-# Agent Search (see Spectrum::SearchEngines::AgentSearch).  The fields
+# Agent Search (see Spectrum::SearchEngines::GoogleAgentSearch).  The fields
 # we use are under document.derivedStructData.
 class LwebDocument
   # URLs with these extensions are web pages, not downloadable documents,
