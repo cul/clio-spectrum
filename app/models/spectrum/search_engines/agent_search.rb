@@ -1,0 +1,181 @@
+require 'net/http'
+require 'json'
+
+module Spectrum
+  module SearchEngines
+    # Libraries Website search, backed by Google Cloud Agent Search
+    # (formerly "Vertex AI Search"), using the API-key "searchLite" method.
+    #
+    # LIBSYS-8376 - replaces GoogleCustomSearch.  Google discontinues the
+    # Custom Search JSON API on January 1, 2027.
+    #
+    # Only the full Libraries Website page (/lweb) uses this class.  The
+    # QuickSearch bento panel still uses Google's free Programmable Search
+    # Element (cse.js), so it doesn't generate billable queries.
+    #
+    # Configuration (app_config.yml):
+    #   google:
+    #     agent_search_key:     API key, restricted to the Discovery Engine API
+    #     agent_search_project: Google Cloud project ID (e.g., libraries-dlst)
+    #     agent_search_engine:  Agent Search app ID
+    class AgentSearch
+      include Rails.application.routes.url_helpers
+
+      ENDPOINT = 'https://discoveryengine.googleapis.com/v1/projects/%<project>s' \
+                 '/locations/global/collections/default_collection' \
+                 '/engines/%<engine>s/servingConfigs/default_search:searchLite'.freeze
+
+      MAX_QUERY_LENGTH = 200
+      PAGE_SIZE = 10
+      # Each page of results is a billed query, and relevance falls off fast.
+      MAX_PAGES = 10
+      CACHE_TTL = 7.days
+      OPEN_TIMEOUT = 5
+      READ_TIMEOUT = 10
+
+      # Shown to the user; details go to the log.
+      ERROR_MESSAGE = 'The Libraries Website search is temporarily unavailable.'.freeze
+
+      attr_reader :documents, :errors
+
+      def initialize(options = {})
+        raise('No query string specified') unless options['q']
+
+        # We don't support web searches of over X characters
+        options['q'] = options['q'].to_s.truncate(MAX_QUERY_LENGTH)
+
+        @params = options
+        @q = options['q']
+        @rows = PAGE_SIZE
+        @start = [(options['start'] || 1).to_i, 1].max
+
+        @documents = []
+        @count = 0
+        @errors = nil
+
+        # Skip search for certain queries
+        return if @q.strip.empty?
+        return if @q =~ /^\d+$/ # Skip all-numeric queries
+
+        begin
+          response = fetch_results
+          @documents = Array(response['results']).map { |result| LwebDocument.new(result) }
+          @count = response['totalSize'].to_i
+        rescue StandardError => e
+          Rails.logger.error "[Spectrum][AgentSearch] search failed for q=#{@q.inspect} start=#{@start}: #{e.class}: #{e.message}"
+          @errors = ERROR_MESSAGE
+          @documents = []
+          @count = 0
+        end
+      end
+
+      def current_page
+        ((@start - 1) / @rows) + 1
+      end
+
+      def page_size
+        @rows
+      end
+
+      # used by QuickSearch for "All Results" link
+      def search_path
+        lweb_index_path(@params)
+      end
+
+      def constraints_with_links
+        [[@q, lweb_index_path]]
+      end
+
+      def start_item
+        [@start, total_items].min
+      end
+
+      def end_item
+        [@start + @rows - 1, total_items].min
+      end
+
+      def next_page?
+        (end_item < total_items) && current_page < MAX_PAGES
+      end
+
+      def previous_page?
+        start_item > 1 && total_items > 1
+      end
+
+      def successful?
+        @errors.nil?
+      end
+
+      def total_items
+        @count
+      end
+
+      def previous_page_path
+        search_merge('start' => [@start - @rows, 1].max)
+      end
+
+      def next_page_path
+        search_merge('start' => @start + @rows)
+      end
+
+      # List of paging options, turned into a drop-down in sorting/paging partial
+      def page_size_with_links
+        [PAGE_SIZE].map do |page_size|
+          # do math so that current first item is still on screen.
+          new_page_number = (@start - 1) / page_size
+          new_start_item = (new_page_number * page_size) + 1
+          [search_merge('rows' => page_size, 'start' => new_start_item), page_size]
+        end
+      end
+
+      private
+
+      def search_merge(params = {})
+        lweb_index_path(@params.merge(params))
+      end
+
+      # Cache to avoid redundant (billed) searches.
+      # The key needs to include all dynamic params.
+      # Failed searches raise, so errors are never cached.
+      def fetch_results
+        cache_key = "agentsearch:lweb:#{@q};#{@rows};#{@start}"
+        Rails.cache.fetch(cache_key, expires_in: CACHE_TTL) do
+          Rails.logger.debug "[Spectrum][AgentSearch] cache miss for #{cache_key}"
+          post_search
+        end
+      end
+
+      def post_search
+        config = APP_CONFIG['google'] || {}
+        key = config['agent_search_key']
+        project = config['agent_search_project']
+        engine = config['agent_search_engine']
+        if [key, project, engine].any?(&:blank?)
+          raise 'Agent Search is not configured (APP_CONFIG google: agent_search_key, agent_search_project, agent_search_engine)'
+        end
+
+        uri = URI(format(ENDPOINT, project: project, engine: engine))
+        uri.query = URI.encode_www_form(key: key)
+
+        # offset is zero-based, @start is one-based
+        body = { query: @q, pageSize: @rows, offset: @start - 1 }
+
+        http = Net::HTTP.new(uri.host, uri.port)
+        http.use_ssl = true
+        http.open_timeout = OPEN_TIMEOUT
+        http.read_timeout = READ_TIMEOUT
+
+        request = Net::HTTP::Post.new(uri.request_uri, 'Content-Type' => 'application/json')
+        request.body = body.to_json
+        response = http.request(request)
+
+        unless response.is_a?(Net::HTTPSuccess)
+          raise "HTTP #{response.code} from Agent Search: #{response.body.to_s.truncate(500)}"
+        end
+
+        # Keep only what we use, so the cache stays small.
+        JSON.parse(response.body).slice('results', 'totalSize')
+      end
+    end
+  end
+end

@@ -76,10 +76,10 @@ describe 'QuickSearch landing page' do
       click_link 'View all'
     end
 
-    # LIBSYS-3061 - Google Custom Search Widget doesn't echo back
-    # search term - instead, just verify we landed on the lweb page
-    # expect(page).to have_text 'You searched for: public'
+    # LIBSYS-8376 - the full Libraries Website page is server-rendered
+    # again, so it echoes back the search term
     expect(page).to have_css('li.datasource_link.selected[source="lweb"]')
+    expect(page).to have_text 'You searched for: public'
 
   end
 

@@ -111,8 +111,10 @@ class SpectrumController < ApplicationController
                 fixed_params = fix_eds_params(hit_params)
                 fixed_params['new_search'] = 'true'
                 Spectrum::SearchEngines::Eds.new(fixed_params, get_eds_facets)
-              when 'lweb'
-                Spectrum::SearchEngines::GoogleCustomSearch.new(hit_params)
+              # NEXT-1570 / LIBSYS-8376 - no hit counts for 'lweb'.
+              # Every Libraries Website query is billed, and the UI
+              # doesn't request lweb hit counts, so 'lweb' falls through
+              # to the empty response below.
               when 'ac'
                 Spectrum::SearchEngines::Ac.new(hit_params)
               else
@@ -374,8 +376,9 @@ class SpectrumController < ApplicationController
               #   fixed_params = fix_ga_params(fixed_params)
               #   Spectrum::SearchEngines::GoogleAppliance.new(fixed_params)
 
+              # LIBSYS-8376 - Libraries Website search via Google Cloud Agent Search
               when 'lweb'
-                Spectrum::SearchEngines::GoogleCustomSearch.new(fixed_params)
+                Spectrum::SearchEngines::AgentSearch.new(fixed_params)
 
               when 'ac', 'ac_dissertations', 'ac_data', 'academic_commons'
                 # temporary support for 8/18 cutover to AC4
