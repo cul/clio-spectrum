@@ -26,9 +26,21 @@ module Spectrum
                  '/engines/%<engine>s/servingConfigs/default_search:searchLite'.freeze
 
       MAX_QUERY_LENGTH = 200
-      PAGE_SIZE = 10
-      # Each page of results is a billed query, and relevance falls off fast.
-      MAX_PAGES = 10
+      # Results-per-page choices offered in the Display Options menu.
+      # Each page of results is one billed query, whatever its size.
+      PAGE_SIZES = [10, 25].freeze
+      DEFAULT_PAGE_SIZE = 10
+      # Paging stops here - relevance falls off fast, and each page is billed.
+      MAX_RESULTS = 100
+
+      # Sort choices.  'date' is Google's inferred page date, newest first
+      # (Agent Search orderBy for basic website search).  Google re-sorts
+      # only the top of the relevance-ranked results, not the whole site.
+      SORTS = {
+        'relevance' => { label: 'Relevance', order_by: nil },
+        'date'      => { label: 'Date (newest first)', order_by: 'date' }
+      }.freeze
+      DEFAULT_SORT = 'relevance'.freeze
       CACHE_TTL = 7.days
       OPEN_TIMEOUT = 5
       READ_TIMEOUT = 10
@@ -46,8 +58,9 @@ module Spectrum
 
         @params = options
         @q = options['q']
-        @rows = PAGE_SIZE
+        @rows = PAGE_SIZES.include?(options['rows'].to_i) ? options['rows'].to_i : DEFAULT_PAGE_SIZE
         @start = [(options['start'] || 1).to_i, 1].max
+        @sort = SORTS.key?(options['sort']) ? options['sort'] : DEFAULT_SORT
 
         @documents = []
         @count = 0
@@ -62,7 +75,7 @@ module Spectrum
           @documents = Array(response['results']).map { |result| LwebDocument.new(result) }
           @count = response['totalSize'].to_i
         rescue StandardError => e
-          Rails.logger.error "[Spectrum][GoogleAgentSearch] search failed for q=#{@q.inspect} start=#{@start}: #{e.class}: #{e.message}"
+          Rails.logger.error "[Spectrum][GoogleAgentSearch] search failed for q=#{@q.inspect} start=#{@start} rows=#{@rows} sort=#{@sort}: #{e.class}: #{e.message}"
           @errors = ERROR_MESSAGE
           @documents = []
           @count = 0
@@ -95,7 +108,7 @@ module Spectrum
       end
 
       def next_page?
-        (end_item < total_items) && current_page < MAX_PAGES
+        (end_item < total_items) && end_item < MAX_RESULTS
       end
 
       def previous_page?
@@ -118,14 +131,30 @@ module Spectrum
         search_merge('start' => @start + @rows)
       end
 
-      # List of paging options, turned into a drop-down in sorting/paging partial
+      # List of paging options, turned into a drop-down in index_toolbar partial
       def page_size_with_links
-        [PAGE_SIZE].map do |page_size|
+        PAGE_SIZES.map do |page_size|
           # do math so that current first item is still on screen.
           new_page_number = (@start - 1) / page_size
           new_start_item = (new_page_number * page_size) + 1
           [search_merge('rows' => page_size, 'start' => new_start_item), page_size]
         end
+      end
+
+      # List of sort options, turned into a drop-down in index_toolbar partial.
+      # Changing the sort returns to the first page.
+      def sorts_with_links
+        SORTS.map do |sort, options|
+          [search_merge('sort' => sort, 'start' => 1), options[:label]]
+        end
+      end
+
+      def current_sort
+        @sort
+      end
+
+      def current_sort_name
+        SORTS[@sort][:label]
       end
 
       private
@@ -138,7 +167,7 @@ module Spectrum
       # The key needs to include all dynamic params.
       # Failed searches raise, so errors are never cached.
       def fetch_results
-        cache_key = "agentsearch:lweb:#{@q};#{@rows};#{@start}"
+        cache_key = "agentsearch:lweb:#{@q};#{@rows};#{@start};#{@sort}"
         Rails.cache.fetch(cache_key, expires_in: CACHE_TTL) do
           Rails.logger.debug "[Spectrum][GoogleAgentSearch] cache miss for #{cache_key}"
           post_search
@@ -159,6 +188,8 @@ module Spectrum
 
         # offset is zero-based, @start is one-based
         body = { query: @q, pageSize: @rows, offset: @start - 1 }
+        order_by = SORTS[@sort][:order_by]
+        body[:orderBy] = order_by if order_by
 
         http = Net::HTTP.new(uri.host, uri.port)
         http.use_ssl = true

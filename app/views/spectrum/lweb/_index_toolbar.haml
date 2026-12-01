@@ -39,6 +39,25 @@
           %ul.dropdown-menu
             - result.page_size_with_links.each do |link, per_page|
               %li= per_page_link(link, per_page, result.page_size)
-    
+
+        %li.dropdown.lweb_sort
+
+          %a.dropdown-toggle{:href=>"#", :data=>{:toggle => "dropdown"}}
+            Sort by #{result.current_sort_name}
+            %b.caret
+
+          %ul.dropdown-menu
+            - current_sort_name = result.current_sort_name
+            - result.sorts_with_links.each do |link, name|
+              - if name == current_sort_name
+                %li
+                  %a{href: '#'}
+                    %span.glyphicon.glyphicon-ok
+                    = name
+              - else
+                %li
+                  %a.sort_link{href: link}
+                    %span.glyphicon.glyphicon-spacer
+                    = name
 
 

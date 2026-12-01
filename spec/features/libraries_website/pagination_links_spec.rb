@@ -29,4 +29,19 @@ describe 'A Libraries Website search' do
     expect(page).to_not have_css('.index_toolbar a', text: 'Previous')
     expect(page).to have_css('.index_toolbar a', text: 'Next')
   end
+
+  it 'offers a choice of 10 or 25 results per page' do
+    visit lweb_index_path('q' => 'books')
+    expect(page).to have_css('.index_toolbar', text: '1 - 10 of')
+    all('.index_toolbar a.per_page_link', text: '25 per page').first.click
+    expect(page).to have_css('.index_toolbar', text: '1 - 25 of')
+  end
+
+  it 'can sort by date' do
+    visit lweb_index_path('q' => 'books')
+    expect(page).to have_css('.index_toolbar .lweb_sort', text: 'Sort by Relevance')
+    all('.index_toolbar a.sort_link', text: 'Date').first.click
+    expect(page).to have_css('.index_toolbar .lweb_sort', text: 'Sort by Date')
+    expect(page).to have_css('.result.document')
+  end
 end

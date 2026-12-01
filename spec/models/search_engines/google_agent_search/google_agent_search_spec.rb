@@ -81,6 +81,78 @@ describe Spectrum::SearchEngines::GoogleAgentSearch do
     end
   end
 
+  describe 'results per page' do
+    before(:each) { stub_agent_search }
+
+    it 'defaults to 10' do
+      search = described_class.new('q' => 'hours')
+      expect(search.page_size).to eq 10
+      expect(JSON.parse(http_requests.first.body)['pageSize']).to eq 10
+    end
+
+    it 'can be 25' do
+      search = described_class.new('q' => 'hours', 'rows' => '25')
+      expect(search.page_size).to eq 25
+      expect(JSON.parse(http_requests.first.body)['pageSize']).to eq 25
+      expect(search.end_item).to eq 25
+      expect(search.next_page_path).to include 'start=26'
+    end
+
+    it 'ignores sizes that are not offered' do
+      search = described_class.new('q' => 'hours', 'rows' => '500')
+      expect(search.page_size).to eq 10
+    end
+
+    it 'stops paging at 100 results with 25 per page too' do
+      expect(described_class.new('q' => 'hours', 'rows' => '25', 'start' => '51').next_page?).to be true
+      expect(described_class.new('q' => 'hours', 'rows' => '25', 'start' => '76').next_page?).to be false
+    end
+
+    it 'offers 10 and 25, keeping the current first item on screen' do
+      search = described_class.new('q' => 'hours', 'start' => '31')
+      links = search.page_size_with_links
+      expect(links.map(&:last)).to eq [10, 25]
+      expect(links.last.first).to include('rows=25').and include('start=26')
+    end
+  end
+
+  describe 'sorting' do
+    before(:each) { stub_agent_search }
+
+    it 'defaults to relevance, with no orderBy sent' do
+      search = described_class.new('q' => 'hours')
+      expect(search.current_sort).to eq 'relevance'
+      expect(search.current_sort_name).to eq 'Relevance'
+      expect(JSON.parse(http_requests.first.body)).not_to have_key('orderBy')
+    end
+
+    it 'sorts by date' do
+      search = described_class.new('q' => 'hours', 'sort' => 'date')
+      expect(search.current_sort_name).to eq 'Date (newest first)'
+      expect(JSON.parse(http_requests.first.body)['orderBy']).to eq 'date'
+    end
+
+    it 'treats an unknown sort as relevance' do
+      search = described_class.new('q' => 'hours', 'sort' => 'bogus')
+      expect(search.current_sort).to eq 'relevance'
+      expect(JSON.parse(http_requests.first.body)).not_to have_key('orderBy')
+    end
+
+    it 'offers both sorts, each returning to the first page' do
+      search = described_class.new('q' => 'hours', 'start' => '21', 'rows' => '10')
+      links = search.sorts_with_links
+      expect(links.map(&:last)).to eq ['Relevance', 'Date (newest first)']
+      expect(links.last.first).to include('sort=date').and include('start=1')
+      expect(links.last.first).to include('rows=10')
+    end
+
+    it 'caches each sort separately' do
+      described_class.new('q' => 'hours')
+      described_class.new('q' => 'hours', 'sort' => 'date')
+      expect(http_requests.size).to eq 2
+    end
+  end
+
   describe 'queries that are not searched' do
     before(:each) { stub_agent_search }
 
