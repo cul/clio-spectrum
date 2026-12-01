@@ -8,7 +8,9 @@ class LwebDocument
   # so they get no document icon or filename link.
   WEB_PAGE_EXTENSIONS = ['', '.html', '.htm', '.shtml', '.php', '.asp', '.aspx', '.jsp'].freeze
 
-  attr_accessor :url, :title, :summary, :mime
+  BREADCRUMB_SEPARATOR = ' › '.freeze
+
+  attr_accessor :url, :title, :summary, :mime, :thumbnail, :breadcrumb
 
   def initialize(result = nil)
     return unless result
@@ -21,9 +23,33 @@ class LwebDocument
     # Google's HTML snippet, with query terms in <b>
     @summary = snippet['htmlSnippet'] || snippet['snippet']
     @mime    = data['mime'] || mime_from_url(@url)
+    # Small preview image, hosted by Google (same as the search widget's)
+    @thumbnail = thumbnail_from(data['pagemap'])
+    # e.g., "library.columbia.edu › about › news › libraries › 20000701_spewack.html"
+    @breadcrumb = breadcrumb_from_url(@url)
   end
 
   private
+
+  def thumbnail_from(pagemap)
+    return nil unless pagemap.is_a?(Hash)
+
+    thumbnail = Array(pagemap['cse_thumbnail']).first
+    src = thumbnail.is_a?(Hash) ? thumbnail['src'].to_s : ''
+    src.start_with?('https://') ? src : nil
+  end
+
+  def breadcrumb_from_url(url)
+    return nil if url.blank?
+
+    uri = URI(url)
+    segments = uri.path.to_s.split('/').reject(&:empty?).map do |segment|
+      URI.decode_www_form_component(segment)
+    end
+    [uri.host, *segments].compact.join(BREADCRUMB_SEPARATOR)
+  rescue URI::InvalidURIError, ArgumentError
+    nil
+  end
 
   def mime_from_url(url)
     return nil if url.blank?
