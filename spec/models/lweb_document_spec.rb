@@ -57,6 +57,16 @@ describe LwebDocument do
       expect(document.breadcrumb).to eq 'guides.library.columbia.edu › uarchives › facultysearch'
     end
 
+    it "leaves out the website's internal storage folders" do
+      document = LwebDocument.new(result_for('link' => 'https://library.columbia.edu/content/dam/libraryweb/locations/burke/fa/auburn/ldpd_5637394.pdf'))
+      expect(document.breadcrumb).to eq 'library.columbia.edu › locations › burke › fa › auburn'
+    end
+
+    it 'keeps those folder names elsewhere in a path' do
+      document = LwebDocument.new(result_for('link' => 'https://library.columbia.edu/libraries/content/dam/libraryweb/x.html'))
+      expect(document.breadcrumb).to eq 'library.columbia.edu › libraries › content › dam › libraryweb'
+    end
+
     it 'decodes escaped characters and ignores the query string' do
       document = LwebDocument.new(result_for('link' => 'https://library.columbia.edu/avery/Art%20Properties/list.pdf?x=1'))
       expect(document.breadcrumb).to eq 'library.columbia.edu › avery › Art Properties'

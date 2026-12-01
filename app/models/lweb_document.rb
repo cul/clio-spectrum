@@ -10,6 +10,12 @@ class LwebDocument
 
   BREADCRUMB_SEPARATOR = ' › '.freeze
 
+  # Leading path parts left out of the breadcrumb - internal storage
+  # structure of the Libraries website, meaningless to users.
+  # e.g., library.columbia.edu/content/dam/libraryweb/locations/burke/x.pdf
+  #   shows as library.columbia.edu › locations › burke
+  HIDDEN_PATH_PREFIXES = [%w(content dam libraryweb)].freeze
+
   attr_accessor :url, :title, :summary, :mime, :thumbnail, :breadcrumb, :breadcrumb_parts
 
   def initialize(result = nil)
@@ -54,6 +60,9 @@ class LwebDocument
     # final name with no extension (uarchives/facultysearch) - on the
     # research-guide sites that's the page's name.
     segments.pop if segments.any? && !File.extname(segments.last).empty?
+    HIDDEN_PATH_PREFIXES.each do |prefix|
+      segments = segments.drop(prefix.size) if segments.first(prefix.size) == prefix
+    end
     [uri.host, *segments].compact
   rescue URI::InvalidURIError, ArgumentError
     nil
