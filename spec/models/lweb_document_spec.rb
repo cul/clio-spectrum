@@ -42,14 +42,34 @@ describe LwebDocument do
   end
 
   describe 'breadcrumb' do
-    it 'shows the host and path segments' do
+    it 'shows the host and directories, without the file name' do
       document = LwebDocument.new(result_for('link' => 'https://library.columbia.edu/about/news/libraries/2000/20000701_spewack.html'))
-      expect(document.breadcrumb).to eq 'library.columbia.edu › about › news › libraries › 2000 › 20000701_spewack.html'
+      expect(document.breadcrumb).to eq 'library.columbia.edu › about › news › libraries › 2000'
+    end
+
+    it 'omits document file names too, which the download link shows' do
+      document = LwebDocument.new(result_for('link' => 'https://library.columbia.edu/locations/burke/auburn/ldpd_5637394.pdf'))
+      expect(document.breadcrumb).to eq 'library.columbia.edu › locations › burke › auburn'
+    end
+
+    it 'keeps a final name with no extension, which names the page' do
+      document = LwebDocument.new(result_for('link' => 'https://guides.library.columbia.edu/uarchives/facultysearch'))
+      expect(document.breadcrumb).to eq 'guides.library.columbia.edu › uarchives › facultysearch'
     end
 
     it 'decodes escaped characters and ignores the query string' do
       document = LwebDocument.new(result_for('link' => 'https://library.columbia.edu/avery/Art%20Properties/list.pdf?x=1'))
-      expect(document.breadcrumb).to eq 'library.columbia.edu › avery › Art Properties › list.pdf'
+      expect(document.breadcrumb).to eq 'library.columbia.edu › avery › Art Properties'
+    end
+
+    it 'is just the host for a file at the top of a site' do
+      document = LwebDocument.new(result_for('link' => 'https://guides.library.columbia.edu/az.php'))
+      expect(document.breadcrumb).to eq 'guides.library.columbia.edu'
+    end
+
+    it 'also provides the parts, for the view to join with styled separators' do
+      document = LwebDocument.new(result_for('link' => 'https://library.columbia.edu/about/news/x.html'))
+      expect(document.breadcrumb_parts).to eq ['library.columbia.edu', 'about', 'news']
     end
 
     it 'is just the host for a site root' do

@@ -18,8 +18,10 @@
       = link_to document.url, class: 'lweb_thumbnail', tabindex: '-1', 'aria-hidden' => 'true' do
         = image_tag document.thumbnail, alt: ''
 
-    - if document.breadcrumb.present?
-      .lweb_breadcrumb{title: document.url}= document.breadcrumb
+    - if document.breadcrumb_parts.present?
+      -# separators in their own span, so they can be sized to read as ›, not dots
+      - separator = content_tag(:span, "\u203A", class: 'lweb_breadcrumb_separator')
+      .lweb_breadcrumb{title: document.url}= safe_join(document.breadcrumb_parts, separator)
 
     .lweb_summary= document.summary.to_s.html_safe
 

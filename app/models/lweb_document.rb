@@ -10,7 +10,7 @@ class LwebDocument
 
   BREADCRUMB_SEPARATOR = ' › '.freeze
 
-  attr_accessor :url, :title, :summary, :mime, :thumbnail, :breadcrumb
+  attr_accessor :url, :title, :summary, :mime, :thumbnail, :breadcrumb, :breadcrumb_parts
 
   def initialize(result = nil)
     return unless result
@@ -25,8 +25,11 @@ class LwebDocument
     @mime    = data['mime'] || mime_from_url(@url)
     # Small preview image, hosted by Google (same as the search widget's)
     @thumbnail = thumbnail_from(data['pagemap'])
-    # e.g., "library.columbia.edu › about › news › libraries › 20000701_spewack.html"
-    @breadcrumb = breadcrumb_from_url(@url)
+    # The page's location, without its file name:
+    # e.g., ["library.columbia.edu", "about", "news", "libraries", "2000"]
+    @breadcrumb_parts = breadcrumb_parts_from_url(@url)
+    # e.g., "library.columbia.edu › about › news › libraries › 2000"
+    @breadcrumb = @breadcrumb_parts && @breadcrumb_parts.join(BREADCRUMB_SEPARATOR)
   end
 
   private
@@ -39,14 +42,19 @@ class LwebDocument
     src.start_with?('https://') ? src : nil
   end
 
-  def breadcrumb_from_url(url)
+  def breadcrumb_parts_from_url(url)
     return nil if url.blank?
 
     uri = URI(url)
     segments = uri.path.to_s.split('/').reject(&:empty?).map do |segment|
       URI.decode_www_form_component(segment)
     end
-    [uri.host, *segments].compact.join(BREADCRUMB_SEPARATOR)
+    # Drop a final file name (uts.html, az.php, report.pdf): it's noise for
+    # web pages, and documents show it in their download link.  Keep a
+    # final name with no extension (uarchives/facultysearch) - on the
+    # research-guide sites that's the page's name.
+    segments.pop if segments.any? && !File.extname(segments.last).empty?
+    [uri.host, *segments].compact
   rescue URI::InvalidURIError, ArgumentError
     nil
   end
