@@ -11,6 +11,7 @@ require 'spec_helper'
 #   offset 20, pageSize 10 ->  5 results, totalSize 25   (real count)
 #   offset 30, pageSize 10 ->  0 results
 #   offset 0,  pageSize 25 -> 20 results  (20 is the most per request)
+# CLIO always asks for 10, as Google's widget did.
 describe Spectrum::SearchEngines::GoogleAgentSearch do
   let(:fixture) { JSON.parse(File.read(Rails.root.join('spec/fixtures/google_agent_search/hours.json'))) }
   let(:google_config) do
@@ -101,15 +102,6 @@ describe Spectrum::SearchEngines::GoogleAgentSearch do
       expect(search.next_page?).to be false
     end
 
-    it 'ignores the estimate when a page of 20 comes back short' do
-      stub_agent_search(body: google_body(13, 331))
-      search = described_class.new('q' => 'sam smith', 'rows' => '20')
-      expect(search.end_item).to eq 13
-      expect(search.total_items).to eq 13
-      expect(search.total_items_exact?).to be true
-      expect(search.next_page?).to be false
-    end
-
     it 'treats a full page that reaches the total as exact' do
       stub_agent_search(body: google_body(10, 10))
       search = described_class.new('q' => 'hours')
@@ -156,39 +148,18 @@ describe Spectrum::SearchEngines::GoogleAgentSearch do
   end
 
   describe 'results per page' do
-    it 'defaults to 10' do
-      stub_agent_search
+    before(:each) { stub_agent_search }
+
+    it 'is always 10, as with the Google widget' do
       search = described_class.new('q' => 'hours')
       expect(search.page_size).to eq 10
       expect(sent['pageSize']).to eq 10
     end
 
-    it 'can be 20' do
-      stub_agent_search(body: google_body(20, 332))
+    it 'ignores a rows parameter' do
       search = described_class.new('q' => 'hours', 'rows' => '20')
-      expect(search.page_size).to eq 20
-      expect(sent['pageSize']).to eq 20
-      expect(search.end_item).to eq 20
-      expect(search.next_page_path).to include 'start=21'
-    end
-
-    it 'ignores sizes that are not offered' do
-      stub_agent_search
-      expect(described_class.new('q' => 'hours', 'rows' => '25').page_size).to eq 10
-      expect(described_class.new('q' => 'hours', 'rows' => '500').page_size).to eq 10
-    end
-
-    it 'stops paging at 100 results with 20 per page too' do
-      stub_agent_search(body: google_body(20, 332))
-      expect(described_class.new('q' => 'hours', 'rows' => '20', 'start' => '61').next_page?).to be true
-      expect(described_class.new('q' => 'hours', 'rows' => '20', 'start' => '81').next_page?).to be false
-    end
-
-    it 'offers 10 and 20, keeping the current first item on screen' do
-      stub_agent_search
-      links = described_class.new('q' => 'hours', 'start' => '31').page_size_with_links
-      expect(links.map(&:last)).to eq [10, 20]
-      expect(links.last.first).to include('rows=20').and include('start=21')
+      expect(search.page_size).to eq 10
+      expect(sent['pageSize']).to eq 10
     end
   end
 
@@ -215,9 +186,9 @@ describe Spectrum::SearchEngines::GoogleAgentSearch do
     end
 
     it 'offers both sorts, each returning to the first page' do
-      links = described_class.new('q' => 'hours', 'start' => '21', 'rows' => '10').sorts_with_links
+      links = described_class.new('q' => 'hours', 'start' => '21').sorts_with_links
       expect(links.map(&:last)).to eq ['Relevance', 'Date (newest first)']
-      expect(links.last.first).to include('sort=date').and include('start=1').and include('rows=10')
+      expect(links.last.first).to include('sort=date').and include('start=1')
     end
 
     it 'caches each sort separately' do

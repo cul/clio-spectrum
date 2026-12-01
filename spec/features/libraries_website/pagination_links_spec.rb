@@ -30,11 +30,10 @@ describe 'A Libraries Website search' do
     expect(page).to have_css('.index_toolbar a', text: 'Next')
   end
 
-  it 'offers a choice of 10 or 20 results per page' do
+  it 'shows 10 results per page, with no per-page menu' do
     visit lweb_index_path('q' => 'books')
-    expect(page).to have_css('.index_toolbar', text: '1 - 10 of')
-    all('.index_toolbar a.per_page_link', text: '20 per page').first.click
-    expect(page).to have_css('.index_toolbar', text: '1 - 20 of')
+    expect(page).to have_css('.result.document', count: 10)
+    expect(page).not_to have_css('.index_toolbar', text: 'Display Options')
   end
 
   it 'can sort by date' do

@@ -26,12 +26,10 @@ module Spectrum
                  '/engines/%<engine>s/servingConfigs/default_search:searchLite'.freeze
 
       MAX_QUERY_LENGTH = 200
-      # Results-per-page choices offered in the Display Options menu.
-      # Each page of results is one billed query, whatever its size.
-      # searchLite returns at most 20 per request for basic website search
-      # (tested Dec 2026 - a pageSize of 25 returns 20, despite the docs).
-      PAGE_SIZES = [10, 20].freeze
-      DEFAULT_PAGE_SIZE = 10
+      # Always 10 results per page, as with Google's search widget, which
+      # this page replaced.  (No per-page choice: searchLite returns at most
+      # 20 per request for basic website search, despite the docs' 25.)
+      PAGE_SIZE = 10
       # Paging stops here - relevance falls off fast, and each page is billed.
       MAX_RESULTS = 100
 
@@ -60,7 +58,7 @@ module Spectrum
 
         @params = options
         @q = options['q']
-        @rows = PAGE_SIZES.include?(options['rows'].to_i) ? options['rows'].to_i : DEFAULT_PAGE_SIZE
+        @rows = PAGE_SIZE
         @start = [(options['start'] || 1).to_i, 1].max
         @sort = SORTS.key?(options['sort']) ? options['sort'] : DEFAULT_SORT
 
@@ -145,16 +143,6 @@ module Spectrum
 
       def next_page_path
         search_merge('start' => @start + @rows)
-      end
-
-      # List of paging options, turned into a drop-down in index_toolbar partial
-      def page_size_with_links
-        PAGE_SIZES.map do |page_size|
-          # do math so that current first item is still on screen.
-          new_page_number = (@start - 1) / page_size
-          new_start_item = (new_page_number * page_size) + 1
-          [search_merge('rows' => page_size, 'start' => new_start_item), page_size]
-        end
       end
 
       # List of sort options, turned into a drop-down in index_toolbar partial.
