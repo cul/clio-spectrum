@@ -28,7 +28,9 @@ module Spectrum
       MAX_QUERY_LENGTH = 200
       # Results-per-page choices offered in the Display Options menu.
       # Each page of results is one billed query, whatever its size.
-      PAGE_SIZES = [10, 25].freeze
+      # searchLite returns at most 20 per request for basic website search
+      # (tested Dec 2026 - a pageSize of 25 returns 20, despite the docs).
+      PAGE_SIZES = [10, 20].freeze
       DEFAULT_PAGE_SIZE = 10
       # Paging stops here - relevance falls off fast, and each page is billed.
       MAX_RESULTS = 100
@@ -64,6 +66,7 @@ module Spectrum
 
         @documents = []
         @count = 0
+        @count_exact = true
         @errors = nil
 
         # Skip search for certain queries
@@ -73,12 +76,13 @@ module Spectrum
         begin
           response = fetch_results
           @documents = Array(response['results']).map { |result| LwebDocument.new(result) }
-          @count = response['totalSize'].to_i
+          set_count(response['totalSize'].to_i)
         rescue StandardError => e
           Rails.logger.error "[Spectrum][GoogleAgentSearch] search failed for q=#{@q.inspect} start=#{@start} rows=#{@rows} sort=#{@sort}: #{e.class}: #{e.message}"
           @errors = ERROR_MESSAGE
           @documents = []
           @count = 0
+          @count_exact = true
         end
       end
 
@@ -100,19 +104,31 @@ module Spectrum
       end
 
       def start_item
-        [@start, total_items].min
+        @documents.empty? ? 0 : @start
       end
 
       def end_item
-        [@start + @rows - 1, total_items].min
+        @documents.empty? ? 0 : @start + @documents.size - 1
       end
 
+      # A page shorter than requested means Google has no more results.
       def next_page?
-        (end_item < total_items) && end_item < MAX_RESULTS
+        @documents.size == @rows && end_item < total_items && end_item < MAX_RESULTS
       end
 
       def previous_page?
-        start_item > 1 && total_items > 1
+        @start > 1
+      end
+
+      # Google's total is an estimate (often far too high) until a page
+      # comes back short, which reveals the real count.
+      def total_items_exact?
+        @count_exact
+      end
+
+      # Paged past the last result (when an estimate promised more)
+      def past_last_page?
+        @documents.empty? && @start > 1
       end
 
       def successful?
@@ -158,6 +174,18 @@ module Spectrum
       end
 
       private
+
+      def set_count(total_size)
+        returned = @start - 1 + @documents.size
+        if @documents.size < @rows
+          # Short (or empty) page: this is the end, so the count is exact.
+          @count = returned
+          @count_exact = true
+        else
+          @count = [total_size, returned].max
+          @count_exact = (@count == returned)
+        end
+      end
 
       def search_merge(params = {})
         lweb_index_path(@params.merge(params))

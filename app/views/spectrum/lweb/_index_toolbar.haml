@@ -18,7 +18,13 @@
         - else
           %span.disabled= previous_string
       
-        %span#current_item_info= " | #{result.start_item} - #{result.end_item} of #{number_with_delimiter(result.total_items)} | "
+        -# Google's totals are estimates until the last page reveals the real count
+        - if result.past_last_page?
+          - item_info = 'No more results'
+        - else
+          - about = result.total_items_exact? ? '' : 'about '
+          - item_info = "#{result.start_item} - #{result.end_item} of #{about}#{number_with_delimiter(result.total_items)}"
+        %span#current_item_info= " | #{item_info} | "
       
         - next_string = "Next \u00bb"
         - if result.next_page?
