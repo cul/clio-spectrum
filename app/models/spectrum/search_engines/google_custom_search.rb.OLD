@@ -1,3 +1,8 @@
+# RETIRED - kept for reference only (LIBSYS-8376).
+# Replaced by Spectrum::SearchEngines::GoogleAgentSearch.
+# Google discontinues the Custom Search JSON API on January 1, 2027.
+# The .OLD suffix keeps Rails from loading this file.
+
 module Spectrum
   module SearchEngines
     class GoogleCustomSearch

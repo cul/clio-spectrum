@@ -1,0 +1,68 @@
+{
+  "results": [
+    {
+      "id": "0",
+      "document": {
+        "name": "projects/735852563853/locations/global/collections/default_collection/dataStores/clio-lweb-sites_1796142824659/branches/0/documents/0",
+        "id": "0",
+        "derivedStructData": {
+          "formattedUrl": "https://hours.library.columbia.edu/locations/math",
+          "snippets": [
+            {
+              "htmlSnippet": "<b>Hours</b> Home; Mathematics Library <b>Hours</b>. Mathematics Library. Visit us or call 212-854-4712 during the <b>hours</b> below. For reference help, email us any time at&nbsp;...",
+              "snippet": "Hours Home; Mathematics Library Hours. Mathematics Library. Visit us or call 212-854-4712 during the hours below. For reference help, email us any time at\u00a0..."
+            }
+          ],
+          "htmlFormattedUrl": "https://<b>hours</b>.library.columbia.edu/locations/math",
+          "title": "Mathematics Library - Columbia University Library Hours",
+          "htmlTitle": "Mathematics Library - Columbia University Library Hours",
+          "displayLink": "hours.library.columbia.edu",
+          "link": "https://hours.library.columbia.edu/locations/math"
+        }
+      }
+    },
+    {
+      "id": "1",
+      "document": {
+        "name": "projects/735852563853/locations/global/collections/default_collection/dataStores/clio-lweb-sites_1796142824659/branches/0/documents/1",
+        "id": "1",
+        "derivedStructData": {
+          "snippets": [
+            {
+              "snippet": "Check hours for: Butler Library Building Hours. November 2026. Sunday, Monday, Tuesday, Wednesday, Thursday, Friday, Saturday. 1. 2026-11-01. 12:00PM-5:30PM.",
+              "htmlSnippet": "Check <b>hours</b> for: Butler Library Building <b>Hours</b>. November 2026. Sunday, Monday, Tuesday, Wednesday, Thursday, Friday, Saturday. 1. 2026-11-01. 12:00PM-5:30PM."
+            }
+          ],
+          "formattedUrl": "https://hours.library.columbia.edu/locations/lio",
+          "htmlTitle": "Library Information Office <b>Hours</b> | Columbia University Libraries",
+          "htmlFormattedUrl": "https://<b>hours</b>.library.columbia.edu/locations/lio",
+          "link": "https://hours.library.columbia.edu/locations/lio",
+          "title": "Library Information Office Hours | Columbia University Libraries",
+          "displayLink": "hours.library.columbia.edu"
+        }
+      }
+    },
+    {
+      "id": "2",
+      "document": {
+        "name": "projects/735852563853/locations/global/collections/default_collection/dataStores/clio-lweb-sites_1796142824659/branches/0/documents/2",
+        "id": "2",
+        "derivedStructData": {
+          "htmlFormattedUrl": "https://<b>hours</b>.library.columbia.edu/locations/music",
+          "displayLink": "hours.library.columbia.edu",
+          "link": "https://hours.library.columbia.edu/locations/music",
+          "title": "Music & Arts Library (Wiener) - Columbia University Library Hours",
+          "snippets": [
+            {
+              "htmlSnippet": "Please note: In general, in-person reference assistance is available (appts. recommended) Mon-Fri, 10am-4pm. (check schedule).",
+              "snippet": "Please note: In general, in-person reference assistance is available (appts. recommended) Mon-Fri, 10am-4pm. (check schedule)."
+            }
+          ],
+          "htmlTitle": "Music &amp; Arts Library (Wiener) - Columbia University Library Hours",
+          "formattedUrl": "https://hours.library.columbia.edu/locations/music"
+        }
+      }
+    }
+  ],
+  "totalSize": 13200
+}
