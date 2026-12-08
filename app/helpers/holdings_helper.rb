@@ -377,6 +377,7 @@ module HoldingsHelper
           if ['Available'].include?(message)
             status_image = 'icons/available.png'
           elsif ['Checked out'].include?(message)
+          elsif message.include?('Checked out')
             status_image = 'icons/unavailable.png'
           else
             status_image = 'icons/' + details['status'] + '.png'

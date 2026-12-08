@@ -185,7 +185,11 @@ $ ->
         status_upcase = status.charAt(0).toUpperCase() + status.slice(1)
         # NEXT-1745 - turn them back on
         # # NEXT-1668 - turn off colored indicators
-        $(selector).attr("src", "/static-icons/" + status + ".png")
+        # NEXT-2108: use red x icon for status some_available
+        png_name = status
+        if status == 'some_available'
+          png_name = 'unavailable'
+        $(selector).attr("src", "/static-icons/" + png_name + ".png")
         $(selector).attr("title", status_upcase)
         $(selector).attr("alt", status_upcase)
 
