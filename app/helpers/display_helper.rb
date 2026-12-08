@@ -157,6 +157,15 @@ module DisplayHelper
 
   FORMAT_RANKINGS = %w(ac geo dlc database art_work map_globe manuscript_archive video music_recording music serial book clio ebooks article articles summon lweb).freeze
 
+  def format_online_results_trim(link_hash)
+    online_results = format_online_results(link_hash)
+    if online_results.size > 20
+      online_results.first(20) << content_tag(:span, 'See item for full list', class: 'trim_note')
+    else
+      online_results
+    end
+  end
+
   def format_online_results(link_hash)
     non_circ_img = image_tag('icons/noncirc.png', class: 'availability')
     link_hash.map do |link|
