@@ -1,4 +1,5 @@
-- display_title = document.title ||= File.basename(document.url.first)
+-# title is plain text (link_to escapes it); summary is Google's HTML snippet
+- display_title = document.title.presence || File.basename(document.url.to_s)
 
 .result.document
 
@@ -9,13 +10,23 @@
         = render '/item_number', :counter => counter
 
       .item_number_allowance
-        = link_to display_title.html_safe, document.url.html_safe
-    
-  .lweb_summary.item_select_allowance=document.summary.html_safe
+        = link_to display_title, document.url
 
-  - if document.mime
-    .lweb_dam_document.item_select_allowance
-      = dam_document_icon(document)
-      = dam_document_link(document)
+  .lweb_details.item_select_allowance.clearfix
+    - if document.thumbnail.present?
+      -# decorative duplicate of the title link, so hidden from screen readers
+      = link_to document.url, class: 'lweb_thumbnail', tabindex: '-1', 'aria-hidden' => 'true' do
+        = image_tag document.thumbnail, alt: ''
 
+    - if document.breadcrumb_parts.present?
+      -# separators in their own span, so they can be sized to read as ›, not dots
+      - separator = content_tag(:span, "\u203A", class: 'lweb_breadcrumb_separator')
+      .lweb_breadcrumb{title: document.url}= safe_join(document.breadcrumb_parts, separator)
+
+    .lweb_summary= document.summary.to_s.html_safe
+
+    - if document.mime
+      .lweb_dam_document
+        = dam_document_icon(document)
+        = dam_document_link(document)
 

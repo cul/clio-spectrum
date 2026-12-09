@@ -9,8 +9,8 @@ class AdminController < ApplicationController
   before_action :authenticate_user!, except: [:format_icons]
 
   def system
-    redirect_to root_path unless current_user.has_role?('site', 'admin')
-    
+    redirect_to root_path unless current_user.admin?
+
     # Redact sensitive values (passwords, api-keys) before displaying in the view.
     # The list of filter parameters is in initializers/filter_parameter_logging.rb
     filter = ActionDispatch::Http::ParameterFilter.new(Rails.application.config.filter_parameters)

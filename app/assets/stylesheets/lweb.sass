@@ -64,14 +64,42 @@
     font-size: 12px !important
     color: #337ab7 !important
     
-  /* alternating gray background, mimic alternating_line() helper */
-  .gsc-expansionArea .gsc-webResult:nth-child(even)
-    background-color: #f9f9f9
+  // Alternating row shading, matching the other bento panels
+  // (search.sass: .result_set +alternating-line-colors(#fff, #f9f9f9)).
+  // The even/odd classes are added by the 'rendered' callback in
+  // spectrum/lweb/_quicksearch_panel.  !important beats Google's own CSS.
+  .gsc-webResult.gsc-result.even
+    background-color: #fff !important
+  .gsc-webResult.gsc-result.odd
+    background-color: #f9f9f9 !important
+    border-width: 1px 0 !important
+    border-style: solid !important
+    border-color: #f5f5f5 !important
 
 
+// Full Libraries Website results page (/lweb), server-rendered from
+// Google Cloud Agent Search: path breadcrumb and preview thumbnail.
+.lweb_details
+  .lweb_breadcrumb
+    color: #333
+    font-size: 0.9em
+    padding-bottom: 6px
+    white-space: nowrap
+    overflow: hidden
+    text-overflow: ellipsis
 
+    .lweb_breadcrumb_separator
+      font-size: 1.3em
+      line-height: 1
+      padding: 0 0.35em
 
-
-
-
-
+  // about the size the Google search widget used
+  .lweb_thumbnail
+    float: right
+    margin: 0 0 8px 16px
+    img
+      width: 110px
+      height: auto
+      max-height: 150px
+      object-fit: contain
+      border-radius: 6px

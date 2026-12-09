@@ -23,6 +23,18 @@ _all_environments:
   # (https://clio.columbia.edu/library_web)
   google_appliance_url: https://search.columbia.edu/search
 
+  # Libraries Website search (https://clio.columbia.edu/lweb)
+  google:
+    # Programmable Search Engine ID, used by Google's free search widget
+    # (cse.js) in the QuickSearch "Libraries Website" panel.
+    custom_search_id: 0123456789:abcdefghijk
+    # Google Cloud Agent Search, used for the full /lweb results page.
+    # The key should be restricted to the Discovery Engine API.
+    # (LIBSYS-8376 - replaces custom_search_key / Custom Search JSON API)
+    agent_search_key: YOUR-API-KEY
+    agent_search_project: libraries-dlst
+    agent_search_engine: clio-lweb-search_1796142743272
+
 
   # Authorization credentials for SerialSolutions Summon Search API
   # (licensed resource -- restricted access),

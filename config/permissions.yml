@@ -1,14 +1,10 @@
 site:
   manage:
-    # LibSys staff (CLIO group, USG)
-    - aes2340
+    # LibSys staff (CLIO group)
     - ak4338
-    - avk2126
-    - bw12
-    - jlc62
+    - fcd1
     - sam119
     - slt0
-    - yz2524
     # Pseudo-user for use in Specs
     - test_mngr
 
@@ -16,105 +12,99 @@ site:
   # and for advanced admin-ish features
   pilot:
     # CLIO dev team
-    - aes2340
     - ak4338
-    - avk2126
-    - jlc62
+    - fcd1
     - sam119
     - slt0
-    - yz2524
     # spectrum planning --> columbia unified discovery
+    - aes2340
     - asb2154
-    - bw12
     - cak2158
-    - cmm2169
     - hhb2119
-    - jc2120
     - sem2166
-    - shs4
 
-item_alerts:
-  manage:
-      - aj204
-      - am447
-      - aom1
-      - ar34
-      - asb2154
-      - at2186
-      - avh1
-      - bas3
-      - bb145
-      - bl23
-      - bw12
-      - cak2158
-      - cm119    
-      - cmm2169
-      - cmm64
-      - cs151
-      - cw2165
-      - ead1
-      - ecg2
-      - erg2104
-      - fh2238
-      - fj73
-      - hk368
-      - hs2148
-      - jc677
-      - jc93
-      - jf2156
-      - jlc4
-      - jm86
-      - jrs19
-      - jss8
-      - jt2118
-      - jt628
-      - jwb3
-      - jws824
-      - ka2032
-      - kd2145
-      - kh33
-      - klg19
-      - kmk3
-      - krc1
-      - lh2112
-      - ll162
-      - lz2
-      - mc3395
-      - mcb2212
-      - mdk2126
-      - mlc1
-      - mw18
-      - mw2064
-      - mz84
-      - nef4
-      - pbg1
-      - pm2650
-      - pm2650
-      - pmg16
-      - px2108
-      - raw7
-      - rd94
-      - rf63
-      - rhd2106
-      - rhs1
-      - rkb7
-      - rlb179
-      - sam119
-      - sek26
-      - sem2166
-      - shs4
-      - sk33
-      - slt0
-      - sn2160
-      - sy2133
-      - tkf2104
-      - tn2003
-      - ur2
-      - vjs4
-      - vk91
-      - wa2105
-      - yl105
-      - test_mngr
+# item_alerts:
+#   manage:
+#       - aj204
+#       - am447
+#       - aom1
+#       - ar34
+#       - asb2154
+#       - at2186
+#       - avh1
+#       - bas3
+#       - bb145
+#       - bl23
+#       - bw12
+#       - cak2158
+#       - cm119
+#       - cmm2169
+#       - cmm64
+#       - cs151
+#       - cw2165
+#       - ead1
+#       - ecg2
+#       - erg2104
+#       - fh2238
+#       - fj73
+#       - hk368
+#       - hs2148
+#       - jc677
+#       - jc93
+#       - jf2156
+#       - jlc4
+#       - jm86
+#       - jrs19
+#       - jss8
+#       - jt2118
+#       - jt628
+#       - jwb3
+#       - jws824
+#       - ka2032
+#       - kd2145
+#       - kh33
+#       - klg19
+#       - kmk3
+#       - krc1
+#       - lh2112
+#       - ll162
+#       - lz2
+#       - mc3395
+#       - mcb2212
+#       - mdk2126
+#       - mlc1
+#       - mw18
+#       - mw2064
+#       - mz84
+#       - nef4
+#       - pbg1
+#       - pm2650
+#       - pm2650
+#       - pmg16
+#       - px2108
+#       - raw7
+#       - rd94
+#       - rf63
+#       - rhd2106
+#       - rhs1
+#       - rkb7
+#       - rlb179
+#       - sam119
+#       - sek26
+#       - sem2166
+#       - shs4
+#       - sk33
+#       - slt0
+#       - sn2160
+#       - sy2133
+#       - tkf2104
+#       - tn2003
+#       - ur2
+#       - vjs4
+#       - vk91
+#       - wa2105
+#       - yl105
+#       - test_mngr
 
 
 
