@@ -3,12 +3,13 @@ class SearchBuilder < Blacklight::SearchBuilder
   include Blacklight::Solr::SearchBuilderBehavior
   include BlacklightRangeLimit::RangeLimitBuilder
 
-  self.default_processor_chain += [:remove_trailing_question_marks]
+  self.default_processor_chain += [:normalize_query_punctuation]
   self.default_processor_chain += [:add_advanced_search_to_solr]
   self.default_processor_chain += [:add_debug_to_solr]
   self.default_processor_chain += [:trim_long_queries]
   self.default_processor_chain += [:clear_mm_for_boolean_or]
   self.default_processor_chain += [:validate_qt]
+  self.default_processor_chain += [:add_foia_to_solr]
   # add to the beginning of the processing chain
   self.default_processor_chain.unshift(:validate_sort)
   self.default_processor_chain.unshift(:validate_pub_date)
@@ -40,11 +41,71 @@ class SearchBuilder < Blacklight::SearchBuilder
     end
   end
   
-  # Remove any pattern of question-marks and whitespace from end of q.
-  # We don't need single-character-wildcards, and this was breaking searches.
-  def remove_trailing_question_marks(solr_parameters)
-    return unless solr_parameters['q']
-    solr_parameters['q'] = solr_parameters['q'].sub(/[\?\s]*$/, '')
+  # Characters in typed searches that Solr reads as query syntax but
+  # CLIO users mean as plain punctuation.
+  #
+  # NEXT-2060 - "?" is a single-character wildcard to Solr, so
+  #   "are you listening? experiencing" required a word "listening" plus
+  #   one more letter.  CLIO has never offered "?" wildcards: every "?"
+  #   (escaped or not) becomes a space.
+  # NEXT-2165 - a free-standing hyphen or plus ("Huw Watkins - Dream"),
+  #   or a free-standing dash of any width, is not an operator the user
+  #   meant; drop it.  A hyphen attached to a word ("-word") is still
+  #   negation, and hyphens inside words are untouched.
+  QUESTION_MARK_REGEX = /\\?\?/.freeze
+  FREE_STANDING_DASH_REGEX = /(?<=\A|\s)[\-+‐-―−]+(?=\s|\z)/.freeze
+
+  # A hyphenated ISBN ("978-90-04-26486-1", "0-19-511234-X") is searched
+  # without its hyphens: catalog records usually carry the bare digits,
+  # and Solr no longer joins the pieces back together at query time.
+  # Needs 2+ hyphens and 10 or 13 characters, so dates ("1756-1791")
+  # and ISSNs ("1234-567X") are left alone.
+  HYPHENATED_NUMBER_REGEX = /(?<![\w-])\d[\d-]*[\dXx](?![\w-])/.freeze
+
+  def self.dehyphenate_isbn(token)
+    bare = token.delete('-')
+    return token unless token.count('-') >= 2 && [10, 13].include?(bare.length)
+    bare
+  end
+
+  def self.normalize_user_query(text)
+    return text unless text.is_a?(String)
+    text.gsub(QUESTION_MARK_REGEX, ' ')
+        .gsub(FREE_STANDING_DASH_REGEX, ' ')
+        .gsub(HYPHENATED_NUMBER_REGEX) { |token| dehyphenate_isbn(token) }
+        .squeeze(' ')
+        .strip
+  end
+
+  # Leading local params ("{!edismax qf=$title_qf pf=$title_pf}") are
+  # written by Blacklight from the search-field config, not by the user.
+  LOCAL_PARAMS_PREFIX_REGEX = /\A(\{![^}]*\})?(.*)\z/m.freeze
+  # Machine-built queries (id lists, raw facet lookups) are left alone.
+  MACHINE_QUERY_PARSERS_REGEX = /\{!(lucene|raw|term|terms|field)\b/.freeze
+
+  def normalize_query_punctuation(solr_parameters)
+    q = solr_parameters['q']
+    return unless q.is_a?(String) && q.present?
+    # advanced searches are normalized box-by-box in add_advanced_search_to_solr
+    return if blacklight_params[:search_field] == 'advanced'
+
+    prefix, user_text = q.match(LOCAL_PARAMS_PREFIX_REGEX).captures
+    prefix ||= ''
+    return if prefix =~ MACHINE_QUERY_PARSERS_REGEX
+
+    solr_parameters['q'] = prefix + self.class.normalize_user_query(user_text)
+  end
+
+  # NEXT-1645 - FOIA documents.
+  # The clio9 Solr config leaves "FOIA Document" records out of every
+  # search unless the request carries foia=include.  We send it:
+  #   - when the URL asks for it (?foia=include)
+  #   - for look-ups by id or other field values ({!lucene}id:(...)):
+  #     saved lists, selected items, shelf browse must find FOIA records
+  # U.S. Government Information sends it through its default_solr_params.
+  def add_foia_to_solr(solr_parameters)
+    lookup = solr_parameters['q'].is_a?(String) && solr_parameters['q'].start_with?('{!lucene}')
+    solr_parameters[:foia] = 'include' if blacklight_params[:foia] == 'include' || lookup
   end
 
   # NEXT-1411 - Incomplete search results
@@ -150,6 +211,24 @@ class SearchBuilder < Blacklight::SearchBuilder
     solr_parameters[:debugQuery] = :true if blacklight_params[:debugQuery] == 'true'
   end
 
+  # Build the Solr query for an Advanced Search.
+  #
+  # Each box becomes one nested edismax query, joined with AND / OR:
+  #   q        = _query_:"{!edismax mm='-10%' qf=$subject_qf pf=$subject_pf v=$adv_q1}"
+  #              AND _query_:"{!edismax mm='-10%' v=$adv_q2}"
+  #   adv_q1   = "pictorial works"
+  #   adv_q2   = "new york"
+  #
+  # NEXT-1806, NEXT-2078 - the text typed in each box travels in its own
+  # request parameter and is pulled in with v=$adv_qN, so nothing the user
+  # typed is pasted inside the query string and their double quotes never
+  # need escaping.  The outer query is parsed by the lucene parser (the one
+  # that understands nested _query_ clauses); each box is parsed by edismax
+  # with the same analysis, mm and phrase handling as a basic search.
+  # (See "Build a query of queries":
+  #   http://robotlibrarian.billdueber.com/2012/03/using-localparams-in-solr-sst-2 )
+  ADVANCED_SEARCH_MM = '-10%'.freeze
+
   def add_advanced_search_to_solr(solr_parameters)
     # Only continue if the blacklight params indicate this is
     # an advanced search
@@ -157,79 +236,56 @@ class SearchBuilder < Blacklight::SearchBuilder
 
     solr_parameters[:qt] = blacklight_params[:qt] if blacklight_params[:qt]
 
-    # NEXT-922 - Advanced search item pagination skips records from search-results list
-    # fix: skip over empty advanced-search fields (don't AND empty strings)
-    advanced_q = advanced_search_queries(blacklight_params).reject do |query|
-      field_name, value = *query
-      !value || value.strip.length.zero?
-    end.map do |query|
-      field_name, value = *query
+    clauses = []
+    advanced_search_queries(blacklight_params).each do |field_name, value|
+      # NEXT-922 - skip over empty advanced-search fields (don't AND empty strings)
+      value = self.class.normalize_user_query(value)
+      next if value.blank?
+
+      param_name = "adv_q#{clauses.size + 1}"
+      solr_parameters[param_name] = value
 
       # The search_field_def may look something like this:
       # <Blacklight::Configuration::SearchField
       #    key="journal_title",
-      #    show_in_dropdown=true,
-      #    solr_parameters={:fq=>["format:Journal\\/Periodical"]},
-      #    solr_local_parameters={:qf=>"$title_qf", :pf=>"$title_pf"},
-      #    if=true,
-      #    field="journal_title",
-      #    label="Journal Title",
-      #    unless=false,
-      #    qt="search">
+      #    solr_parameters={:defType=>"lucene", :fq=>["format:Journal\\/Periodical"]},
+      #    solr_local_parameters={:type=>"edismax", :qf=>"$title_qf", :pf=>"$title_pf"}, ...>
       search_field_def = blacklight_config.search_fields[field_name]
 
-      # ==> process the solr_local_parameters
-      # does searching by this field oblige us to merge
-      # in some specific solr parameters?
-      # (e.g., a "Journal Title" search means fq:'format:Journal')
+      # Searching by some fields obliges us to merge in specific solr
+      # parameters (e.g., a "Journal Title" search adds an fq on format).
+      # defType is set once, below, for the whole advanced query.
       if search_field_def && search_field_def.solr_parameters
-        search_field_def.solr_parameters.map do |key, value|
+        search_field_def.solr_parameters.each do |key, val|
+          next if key.to_s == 'defType'
           solr_parameters[key] ||= []
-          solr_parameters[key] |= Array(value)
+          solr_parameters[key] |= Array(val)
         end
-        # solr_parameters.merge!(search_field_def.solr_parameters)
       end
 
-      # ==> process the solr_local_parameters
-      if search_field_def && hash = search_field_def.solr_local_parameters
-        local_params = hash.map do |key, val|
-          key.to_s + '=' + solr_param_quote(val, quote: "'")
-        end.join(' ')
-
-        # if they submitted a quoted value, escape their quotes for them,
-        # before wrapping in the outer quotes of our dismax construction, below.
-        value.gsub!(/"/, '\"')
-
-        # Strange syntax needed for boolean composition (and/or) of dismax queries.
-        # For details see "Build a query of queries" here:
-        #   http://robotlibrarian.billdueber.com/2012/03/using-localparams-in-solr-sst-2
-
-        # basic search:
-        #  "q" => "{!qf=location_txt pf=location_txt}barnard reference"
-        # advanced search:
-        #  "q" => "_query_:\"{!dismax qf=location_txt pf=location_txt}barnard reference\""}
-
-        # "_query_:\"{!dismax #{local_params}}#{value}\""
-
-        # When connecting subqueries with an 'OR',
-        # we need to prevent OR's mm=0 (must-match) from taking affect
-        # also on these subqueries!
-        "_query_:\"{!dismax mm=-10% #{local_params}}#{value}\""
-
-        # # ok, going to try this simpler form, see what happens...
-        # "{!#{local_params}}#{value}"
-        # It doesn't do well with boolean
-
-      else
-        # value.to_s
-        "_query_:\"{!dismax mm=-10%}#{value}\""
+      # When boxes are joined with OR, the top-level mm=0 (see
+      # clear_mm_for_boolean_or) must not leak into each box: set mm here.
+      local_params = { 'mm' => ADVANCED_SEARCH_MM }
+      if search_field_def && search_field_def.solr_local_parameters
+        search_field_def.solr_local_parameters.each do |key, val|
+          next if key.to_s == 'type'
+          local_params[key.to_s] = val
+        end
       end
+      local_params_string = local_params.map do |key, val|
+        key + '=' + solr_param_quote(val.to_s, quote: "'")
+      end.join(' ')
 
-      # TODO:  process the solr_parameters (e.g., :fq)
+      clauses << "_query_:\"{!edismax #{local_params_string} v=$#{param_name}}\""
     end
-    Rails.logger.debug "FINAL: #{advanced_q}"
+    return if clauses.empty?
 
-    solr_parameters[:q] = advanced_q.join(" #{advanced_search_operator(blacklight_params)} ")
+    operator = advanced_search_operator(blacklight_params).to_s.upcase
+    operator = 'AND' unless %w[AND OR].include?(operator)
+
+    solr_parameters[:defType] = 'lucene'
+    solr_parameters[:q] = clauses.join(" #{operator} ")
+    Rails.logger.debug "ADVANCED SEARCH q: #{solr_parameters[:q]}"
   end
 
   ##

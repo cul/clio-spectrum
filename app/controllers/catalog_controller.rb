@@ -15,6 +15,10 @@ class CatalogController < ApplicationController
   # (and then un-processed params are stored to session[:search])
   prepend_before_action :preprocess_search_params
 
+  # Staff copy, paste and email search URLs: keep them short.
+  # (prepended after the line above, so this runs first)
+  prepend_before_action :redirect_to_clean_search_url, only: :index
+
   # We want to know our datasource for any action
   before_action { @source = active_source }
 
@@ -287,6 +291,51 @@ class CatalogController < ApplicationController
       # Draw the partial for the "more" facet modal window:
       format.js { render layout: false }
     end
+  end
+
+  # Redirect a search URL to the same search without parameters that carry
+  # no meaning, so the address bar shows what staff should copy and share:
+  #   commit=Search, utf8=✓         - left by form buttons and old links
+  #   search_field=all_fields       - the default whenever q is present
+  #   f[-format][]=FOIA Document    - the old FOIA exclusion; Solr now
+  #                                   excludes FOIA by default (clio9),
+  #                                   once foia_exclusion is turned off,
+  #                                   unless the URL says foia=include
+  # Advanced searches and non-HTML formats are left alone.
+  CLEAN_URL_NOISE_PARAMS = %w[commit utf8].freeze
+  FOIA_FORMAT = 'FOIA Document'.freeze
+
+  def redirect_to_clean_search_url
+    return unless request.get? && request.format.html?
+    return if params['show_advanced'] || params['search_field'] == 'advanced'
+
+    clean = request.query_parameters.to_h.deep_dup
+    changed = false
+
+    CLEAN_URL_NOISE_PARAMS.each do |key|
+      changed = true unless clean.delete(key).nil?
+    end
+
+    if clean['search_field'] == 'all_fields' && clean.key?('q')
+      clean.delete('search_field')
+      changed = true
+    end
+
+    # (with foia=include, a FOIA negation is the user's own choice: keep it)
+    unless APP_CONFIG['foia_exclusion'] || active_source == 'govdocs' || clean['foia'] == 'include'
+      negated_formats = clean['f'].is_a?(Hash) ? clean['f']['-format'] : nil
+      if negated_formats.is_a?(Array) && negated_formats.include?(FOIA_FORMAT)
+        negated_formats.delete(FOIA_FORMAT)
+        clean['f'].delete('-format') if negated_formats.empty?
+        clean.delete('f') if clean['f'].empty?
+        changed = true
+      end
+    end
+
+    return unless changed
+
+    query_string = clean.to_query
+    redirect_to(query_string.empty? ? request.path : "#{request.path}?#{query_string}")
   end
 
   def preprocess_search_params

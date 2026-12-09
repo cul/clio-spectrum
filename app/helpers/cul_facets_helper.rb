@@ -50,6 +50,34 @@ module CulFacetsHelper
     end
   end
 
+  # NEXT-1645, NEXT-1694 - FOIA records in the Format facet.
+  # With the clio9 Solr config (and foia_exclusion turned off), Solr itself
+  # leaves FOIA records out of every search except U.S. Government
+  # Information, so there is no f[-format] URL parameter any more.
+  # The Format facet still shows that default as "NOT FOIA Document" at the
+  # bottom of its list; its remove link adds foia=include to the search.
+  # As agreed in NEXT-1645, it is not echoed under "You searched for".
+  FOIA_FORMAT_VALUE = 'FOIA Document'.freeze
+
+  def solr_excludes_foia?
+    return false if APP_CONFIG['foia_exclusion'] # old URL-parameter mode
+    return false if @source == 'govdocs'
+    params['foia'] != 'include'
+  end
+
+  def render_default_foia_exclusion
+    include_params = search_state.to_h.except('page', :page).merge('foia' => 'include')
+    include_href = search_action_path(include_params)
+
+    content_tag(:span, class: 'facet-label') do
+      content_tag(:span, "NOT #{FOIA_FORMAT_VALUE}", class: 'selected') +
+        link_to(include_href, class: 'remove', title: 'Include FOIA documents') do
+          content_tag(:span, '', class: 'glyphicon glyphicon-remove') +
+            content_tag(:span, '[remove]', class: 'sr-only')
+        end
+    end
+  end
+
   # Override core blacklight render_constraints_helper_behavior.rb
   # module Blacklight::RenderConstraintsHelperBehavior#render_filter_element
   def render_filter_element(facet, values, localized_params)

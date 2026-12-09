@@ -20,7 +20,7 @@ describe 'Linked field-values in single-item display' do
     expect(page).to have_css('.result', count: 2)
 
     # click the title on the search-results page, snoudl get to the item-detail page again
-    click_link(mqis_precomposed)
+    click_link(mqis_precomposed, match: :first)
 
     # follow the "Author" linked name, should get to search results page, with many items
     click_link(smm_precomposed)

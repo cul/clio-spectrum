@@ -1,4 +1,42 @@
 
+=====================================================================
+configsets/clio9  -  Solr 9 configuration (carries forward to Solr 10)
+=====================================================================
+
+Files:  conf/schema.xml, conf/solrconfig.xml, conf/mapping-apostropheish.txt
+Those three are the whole configset: nothing else is referenced.
+(configsets/clio is an older Solr 7 experiment and is not used.)
+
+Before loading it:
+- Enable the analysis-extras module on every Solr node (ICU classes):
+    SOLR_MODULES=analysis-extras         in solr.in.sh
+- The schema file is schema.xml (ClassicIndexSchemaFactory, hand-edited).
+- A full re-index is required.
+
+Upload / reload exactly as below, using -confdir config/solr/configsets/clio9
+
+Rollout:
+  Phase 1  Load clio9 and re-index.  The current Rails code keeps working:
+           solrconfig.xml still answers select?qt=search / qt=document.
+           At the same time set foia_exclusion: false in app_config.yml:
+           Solr now leaves FOIA records out unless a request sends
+           foia=include (Rails does for U.S. Government Information and
+           for id look-ups).
+  Phase 2  Set solr_path_routing: true in app_config.yml.  Rails then
+           searches at /select with no qt, and fetches records from
+           Solr's built-in /get?ids=...  Then, in solrconfig.xml, rename
+           the "search" handler to "/select", delete the "document"
+           handler and the clio_document initParams (steps in the
+           solrconfig.xml header).
+
+Checking a query:  add &debugQuery=true and read "parsedquery".
+Checking analysis: Solr admin > core > Analysis, field type text_general,
+  with "Verbose output", index value vs. query value.
+
+=====================================================================
+Earlier notes (Solr 7 era, SolrCloud)
+=====================================================================
+
 
 Here's where we keep the master copy of CLIO's Solr configuration files.
 This'll be safely within the clio-spectrum github repo.

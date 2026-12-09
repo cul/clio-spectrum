@@ -10,7 +10,7 @@ module Spectrum
       # for "add_facet_params"
       include Blacklight::UrlHelperBehavior
 
-      attr_reader :params, :queries, :filters, :ranges, :query_operator
+      attr_reader :params, :queries, :filters, :ranges, :query_operator, :foia_inclusion
 
       def initialize(reg_params, blacklight_config)
         @params = reg_params.to_unsafe_h || HashWithIndifferentAccess.new
@@ -22,6 +22,7 @@ module Spectrum
         parse_queries
         parse_filters
         parse_ranges
+        parse_foia_inclusion
       end
 
       def blacklight_config
@@ -29,7 +30,28 @@ module Spectrum
       end
 
       def has_constraints?
-        !(@filters.empty? && @queries.empty? && @ranges.empty?)
+        !(@filters.empty? && @queries.empty? && @ranges.empty? && @foia_inclusion.nil?)
+      end
+
+      # NEXT-1645 - with the clio9 Solr config, FOIA records are left out by
+      # default.  When the user has turned them back on (foia=include, from
+      # the "NOT FOIA Document" entry in the Format facet), echo that under
+      # "You searched for", where it can be turned off again.
+      # (The default exclusion itself is not echoed, as agreed in NEXT-1645.)
+      def parse_foia_inclusion
+        @foia_inclusion = nil
+        return if APP_CONFIG['foia_exclusion'] # old URL-parameter mode
+        return if @config.source.to_s == 'govdocs'
+        return unless @params['foia'] == 'include'
+
+        exclude_link = catalog_index_path(@params.except('foia', 'page', 'controller', 'action'))
+        @foia_inclusion = {
+          label: 'Format',
+          value: 'FOIA Document',
+          invert_label: 'Includes',
+          invert_links: [['Includes', '#'], ['Is Not', exclude_link]],
+          remove: exclude_link
+        }
       end
 
       def query_operator_label

@@ -434,7 +434,8 @@ describe 'Catalog Interface' do
     visit catalog_index_path(q: ahmad, search_field: 'author', 'f[location_facet][]' => 'Online', sort: 'author_sort asc', rows: 30)
     expect(page).to have_css('#documents .document.result')
     all('#documents .document.result .row .details').each do |details|
-      expect(details.text).to satisfy { |detail_text|
+      # records arrive in either Unicode form - compare de-composed
+      expect(details.text.unicode_normalize(:nfd)).to satisfy { |detail_text|
         detail_text.match(/#{abd1}/) ||
         detail_text.match(/#{abd2}/)
       }

@@ -39,11 +39,11 @@ describe 'Testing tibetan support', :skip_travis do
                          'facet' => false, :rows => 1)
     first = resp['response']['docs'].first
 
-    # put unicode into de-composed ("d") form to match against Solr reponse
+    # Records arrive in either Unicode form: compare both sides de-composed ("d")
     normalized = 'gsal me long = Zang zu bu'.mb_chars.normalize(:d)
-    expect(first['title_display'].first).to match /#{normalized}/
+    expect(first['title_display'].first.unicode_normalize(:nfd)).to match /#{normalized}/
 
     normalized = 'gsal me loṅ = 藏族部落曼秀族谱明镜'.mb_chars.normalize(:d)
-    expect(first['title_vern_display'].first).to match /#{normalized}/
+    expect(first['title_vern_display'].first.unicode_normalize(:nfd)).to match /#{normalized}/
   end
 end

@@ -16,6 +16,19 @@ _all_environments:
   # (https://clio.columbia.edu/academic_commons)
   ac2_solr_url: https://ac2.cul.columbia.edu:1234/solr-4.0/ac2_prod
 
+  # Address the CLIO Solr core the Blacklight-standard way - searches at
+  # /select with no qt, records from /get?ids=... - instead of
+  # select?qt=search / select?qt=document.  Requires the clio9 configset
+  # (config/solr/configsets/clio9).  Leave false against older Solr.
+  # See Spectrum::SolrRepository#send_and_receive.
+  solr_path_routing: false
+
+  # NEXT-1645 - old FOIA exclusion: adds f[-format][]=FOIA Document to
+  # search URLs.  The clio9 Solr configset excludes FOIA records itself,
+  # so set this to false when switching to clio9; search URLs that still
+  # carry the old parameter are then redirected without it.
+  foia_exclusion: false
+
   # URL to Columbia University's Google Search Appliance, used by the 
   # search box on Columbia University's home-page 
   # (e.g., https://search.columbia.edu/search?proxystylesheet=columbia2&q=test),

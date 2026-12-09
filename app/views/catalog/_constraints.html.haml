@@ -58,6 +58,23 @@
             -# Add a "remove" icon to turn off this facet filter
             =link_to content_tag(:span, '', :class => 'glyphicon glyphicon-remove'), value[:remove]
 
+    -# NEXT-1645 - FOIA records turned on (foia=include); "Is Not" or the
+    -# remove icon turns them off again
+    - if @query.foia_inclusion
+      - foia = @query.foia_inclusion
+      %div.constraint-box.with-dropdown
+        #{foia[:label]}:
+        %span
+          %span.dropdown
+            %span.dropdown-toggle
+              #{foia[:invert_label]}
+              %span.caret
+            %ul.dropdown-menu
+              - foia[:invert_links].each do |label, link|
+                %li= link_to label, link
+          = foia[:value]
+          =link_to content_tag(:span, '', :class => 'glyphicon glyphicon-remove'), foia[:remove], :title => 'Leave out FOIA documents'
+
     - @query.ranges.each_pair do |range_key, range|
       %div.constraint-box
         #{range[:label]}: #{range[:value]}

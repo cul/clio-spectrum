@@ -29,6 +29,11 @@
       %li
         = render_selected_excluded_facet_value(excluded_solr_field, item)
 
+  -# NEXT-1645 - FOIA left out by Solr's default (clio9): show it the same way
+  - if solr_field == 'format' && solr_excludes_foia?
+    %li
+      = render_default_foia_exclusion
+
   - unless paginator.last_page? || params[:action] == "facet"
     -# Do we use 'more_facets_link', which triggers a modal, or not?
     - more_facets_class = 'more_facets_link'
