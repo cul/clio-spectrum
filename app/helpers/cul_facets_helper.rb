@@ -51,17 +51,20 @@ module CulFacetsHelper
   end
 
   # NEXT-1645, NEXT-1694 - FOIA records in the Format facet.
-  # With the clio9 Solr config (and foia_exclusion turned off), Solr itself
-  # leaves FOIA records out of every search except U.S. Government
-  # Information, so there is no f[-format] URL parameter any more.
+  # Every search except U.S. Government Information leaves FOIA records out
+  # (SearchBuilder#add_foia_to_solr), so there is no f[-format] URL
+  # parameter any more.
   # The Format facet still shows that default as "NOT FOIA Document" at the
   # bottom of its list; its remove link adds foia=include to the search.
   # As agreed in NEXT-1645, it is not echoed under "You searched for".
   FOIA_FORMAT_VALUE = 'FOIA Document'.freeze
+  # FOIA records would otherwise turn up only in these searches (as before,
+  # when the f[-format] parameter was added only here); elsewhere the line
+  # would be noise
+  FOIA_FACET_SOURCES = %w[catalog new_arrivals].freeze
 
   def solr_excludes_foia?
-    return false if APP_CONFIG['foia_exclusion'] # old URL-parameter mode
-    return false if @source == 'govdocs'
+    return false unless FOIA_FACET_SOURCES.include?(@source.to_s)
     params['foia'] != 'include'
   end
 

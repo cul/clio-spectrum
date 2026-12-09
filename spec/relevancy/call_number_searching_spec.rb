@@ -14,6 +14,8 @@ require 'spec_helper'
 #   AA966B25R11
 #   "AA966B25R11"
 
+# Queries that start with {!...} local params must be sent with
+# defType=lucene: since Solr 7.2 the edismax default ignores them.
 describe 'Testing Call Number Searching', :skip_travis do
   it 'Basic Call-Number, searching all-fields or call-number only' do
     resp = solr_resp_doc_ids_only('q' => 'AA966 B25 R11')
@@ -21,7 +23,7 @@ describe 'Testing Call Number Searching', :skip_travis do
     expect(resp.size).to be <= 1
     expect(rank(resp, 814350)).to be <= 1
 
-    resp = solr_resp_doc_ids_only('q' => '{!type=edismax qf=location_call_number_txt pf=location_call_number_txt}AA966 B25 R11')
+    resp = solr_resp_doc_ids_only('q' => '{!type=edismax qf=location_call_number_txt pf=location_call_number_txt}AA966 B25 R11', defType: 'lucene')
 
     expect(resp.size).to be <= 1
     expect(rank(resp, 814350)).to be <= 1
@@ -33,7 +35,7 @@ describe 'Testing Call Number Searching', :skip_travis do
     expect(resp.size).to be <= 1
     expect(rank(resp, 814350)).to be <= 1
 
-    resp = solr_resp_doc_ids_only('q' => '{!type=edismax qf=location_call_number_txt pf=location_call_number_txt}"AA966 B25 R11"')
+    resp = solr_resp_doc_ids_only('q' => '{!type=edismax qf=location_call_number_txt pf=location_call_number_txt}"AA966 B25 R11"', defType: 'lucene')
 
     expect(resp.size).to be <= 1
     expect(rank(resp, 814350)).to be <= 1
@@ -57,7 +59,7 @@ describe 'Testing Call Number Searching', :skip_travis do
     expect(resp.size).to be >= 600
     expect(resp.size).to be <= 700
 
-    resp = solr_resp_doc_ids_only('q' => '{!type=edismax qf=location_call_number_txt pf=location_call_number_txt}"AA966"')
+    resp = solr_resp_doc_ids_only('q' => '{!type=edismax qf=location_call_number_txt pf=location_call_number_txt}"AA966"', defType: 'lucene')
 
     expect(resp.size).to be >= 600
     expect(resp.size).to be <= 700

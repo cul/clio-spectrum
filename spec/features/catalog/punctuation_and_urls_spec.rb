@@ -79,12 +79,9 @@ describe 'Clean search URLs', :skip_travis do
   end
 end
 
-# NEXT-1645, NEXT-1694 - FOIA records, with the clio9 Solr config
+# NEXT-1645, NEXT-1694 - FOIA records.  Left out by Rails (foia_exclusion:
+# true) or by the clio9 Solr config - the pages look the same either way.
 describe 'FOIA documents', :skip_travis do
-  before do
-    skip 'needs the clio9 Solr config and foia_exclusion: false' if APP_CONFIG['foia_exclusion']
-  end
-
   it 'are left out of catalog searches, shown as NOT FOIA Document under Format' do
     visit catalog_index_path(q: 'wiretap')
     within('#facet-format') do
@@ -122,6 +119,18 @@ describe 'FOIA documents', :skip_travis do
 
   it 'drop the old f[-format][]=FOIA Document parameter from URLs' do
     visit '/catalog?q=wiretap&f%5B-format%5D%5B%5D=FOIA+Document'
+    expect(URI.parse(current_url).query).to eq('q=wiretap')
+    within('#facet-format') do
+      expect(page).to have_text('NOT FOIA Document', count: 1)
+    end
+  end
+
+  it 'leave no FOIA parameter in a search from the search box' do
+    visit catalog_index_path
+    within '.search_box.catalog' do
+      fill_in 'q', with: 'wiretap'
+      find('button[type=submit]').click
+    end
     expect(URI.parse(current_url).query).to eq('q=wiretap')
   end
 end

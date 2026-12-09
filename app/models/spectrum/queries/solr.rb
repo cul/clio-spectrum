@@ -14,10 +14,15 @@ module Spectrum
 
       def initialize(reg_params, blacklight_config)
         @params = reg_params.to_unsafe_h || HashWithIndifferentAccess.new
-        
-        @params = strip_foia_negation if APP_CONFIG['foia_exclusion']
-        
         @config = blacklight_config
+
+        # NEXT-1645 - an old f[-format][]=FOIA Document says only what every
+        # search does by default; don't echo it (it stays a real choice in
+        # U.S. Government Information, and alongside foia=include)
+        unless @config.source.to_s == 'govdocs' || @params['foia'] == 'include'
+          @params = strip_foia_negation
+        end
+
         # raise
         parse_queries
         parse_filters
@@ -33,14 +38,13 @@ module Spectrum
         !(@filters.empty? && @queries.empty? && @ranges.empty? && @foia_inclusion.nil?)
       end
 
-      # NEXT-1645 - with the clio9 Solr config, FOIA records are left out by
-      # default.  When the user has turned them back on (foia=include, from
+      # NEXT-1645 - FOIA records are left out by
+      # default (SearchBuilder#add_foia_to_solr).  When the user has turned them back on (foia=include, from
       # the "NOT FOIA Document" entry in the Format facet), echo that under
       # "You searched for", where it can be turned off again.
       # (The default exclusion itself is not echoed, as agreed in NEXT-1645.)
       def parse_foia_inclusion
         @foia_inclusion = nil
-        return if APP_CONFIG['foia_exclusion'] # old URL-parameter mode
         return if @config.source.to_s == 'govdocs'
         return unless @params['foia'] == 'include'
 
@@ -294,7 +298,7 @@ module Spectrum
 
       # NEXT-1645 - Committee-driven software development!
       # This method called above in initialize() like this:
-      #   @params = strip_foia_negation if APP_CONFIG['foia_exclusion']
+      #   @params = strip_foia_negation (outside U.S. Government Information)
       # Depending on the query, @params may look like:
       #   {"f"=>{"-format"=>["FOIA Document"]}, "q"=>"test"}
       #   {"f"=>{"-format"=>["FOIA Document"], "format"=>["Book"]}, "q"=>"test"}

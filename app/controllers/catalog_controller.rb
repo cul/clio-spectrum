@@ -297,10 +297,10 @@ class CatalogController < ApplicationController
   # no meaning, so the address bar shows what staff should copy and share:
   #   commit=Search, utf8=✓         - left by form buttons and old links
   #   search_field=all_fields       - the default whenever q is present
-  #   f[-format][]=FOIA Document    - the old FOIA exclusion; Solr now
-  #                                   excludes FOIA by default (clio9),
-  #                                   once foia_exclusion is turned off,
-  #                                   unless the URL says foia=include
+  #   f[-format][]=FOIA Document    - the old FOIA exclusion; every search
+  #                                   now leaves FOIA out unless the URL
+  #                                   says foia=include (see
+  #                                   SearchBuilder#add_foia_to_solr)
   # Advanced searches and non-HTML formats are left alone.
   CLEAN_URL_NOISE_PARAMS = %w[commit utf8].freeze
   FOIA_FORMAT = 'FOIA Document'.freeze
@@ -322,7 +322,7 @@ class CatalogController < ApplicationController
     end
 
     # (with foia=include, a FOIA negation is the user's own choice: keep it)
-    unless APP_CONFIG['foia_exclusion'] || active_source == 'govdocs' || clean['foia'] == 'include'
+    unless active_source == 'govdocs' || clean['foia'] == 'include'
       negated_formats = clean['f'].is_a?(Hash) ? clean['f']['-format'] : nil
       if negated_formats.is_a?(Array) && negated_formats.include?(FOIA_FORMAT)
         negated_formats.delete(FOIA_FORMAT)

@@ -97,15 +97,45 @@ class SearchBuilder < Blacklight::SearchBuilder
   end
 
   # NEXT-1645 - FOIA documents.
-  # The clio9 Solr config leaves "FOIA Document" records out of every
-  # search unless the request carries foia=include.  We send it:
+  # "FOIA Document" records are left out of every search unless the request
+  # carries foia=include.  The clio9 Solr config does that itself; for older
+  # Solr (foia_exclusion: true in app_config.yml) Rails adds the same filter
+  # here.  Either way, search URLs carry no FOIA parameter by default.
+  # We ask for FOIA records:
   #   - when the URL asks for it (?foia=include)
   #   - for look-ups by id or other field values ({!lucene}id:(...)):
   #     saved lists, selected items, shelf browse must find FOIA records
   # U.S. Government Information sends it through its default_solr_params.
+  FOIA_EXCLUSION_FQ = '-format:"FOIA Document"'.freeze
+  # These sources search other Solr indexes, which hold no FOIA records
+  # (and may have no format field)
+  FOIA_FREE_SOURCES = %w[geo geo_cul dlc academic_commons ac_dissertations ac_data].freeze
+
   def add_foia_to_solr(solr_parameters)
-    lookup = solr_parameters['q'].is_a?(String) && solr_parameters['q'].start_with?('{!lucene}')
-    solr_parameters[:foia] = 'include' if blacklight_params[:foia] == 'include' || lookup
+    solr_parameters[:foia] = 'include' if blacklight_params[:foia] == 'include'
+  end
+
+  # The rest of the FOIA decision needs the request's final q.  Callers can
+  # still replace q after the processor chain with .merge(...) - the
+  # field-value look-ups of LocalSolrHelperExtension, used by the "nearby
+  # on shelf" panel, do - so it is made here, on the finished parameters.
+  def to_hash
+    apply_foia_rules(super)
+  end
+  alias_method :to_h, :to_hash
+  alias_method :query, :to_hash
+
+  def apply_foia_rules(params)
+    q = params[:q]
+    params[:foia] = 'include' if q.is_a?(String) && q.start_with?('{!lucene}')
+
+    return params unless APP_CONFIG['foia_exclusion']
+    return params if params[:foia] == 'include'
+    return params if FOIA_FREE_SOURCES.include?(blacklight_config.source.to_s)
+
+    filters = Array.wrap(params[:fq])
+    params[:fq] = filters + [FOIA_EXCLUSION_FQ] unless filters.include?(FOIA_EXCLUSION_FQ)
+    params
   end
 
   # NEXT-1411 - Incomplete search results

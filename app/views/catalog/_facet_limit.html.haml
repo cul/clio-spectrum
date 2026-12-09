@@ -23,13 +23,14 @@
 
   -# NEXT-1645 - When working with 'format' facet', if we have a 
   -#   negated Format:FOIA Document, render that AFTER
-  - if solr_field == 'format' && params['f'] && params['f']['-format']
+  -#   (unless the default exclusion below already shows it)
+  - if solr_field == 'format' && params['f'] && params['f']['-format'] && !solr_excludes_foia?
     - Array.wrap(params['f']['-format']).each do |item|
       - next unless item == 'FOIA Document'
       %li
         = render_selected_excluded_facet_value(excluded_solr_field, item)
 
-  -# NEXT-1645 - FOIA left out by Solr's default (clio9): show it the same way
+  -# NEXT-1645 - FOIA left out by default: show it the same way
   - if solr_field == 'format' && solr_excludes_foia?
     %li
       = render_default_foia_exclusion

@@ -209,29 +209,26 @@ describe 'Linked field-values in single-item display' do
   end
 
   # NEXT-1107 - Pre-composed characters in facets
-  # These two bib records (10322893, 10551688) encode the name Cipa differently,
-  # both should link correctly, and "author" facet should be combined.
+  # Records spell the name Cipa in different Unicode forms; all of them
+  # should land under one author facet value, and the record's link should
+  # find them all.  (10551688, the de-composed example, has left the index.)
   it 'should work equivalently with pre-composed or de-composed unicode forms' do
-    
     cipa_c = 'Çıpa, H. Erdem, 1971'.mb_chars.normalize(:c)
-    
+
     visit solr_document_path(10322893)
     # "Also Listed Under Çıpa, H. Erdem, 1971-"
+    expect(page).to have_link('H. Erdem, 1971')
     click_link('H. Erdem, 1971')
-    expect(find('.index_toolbar')).to have_text('1 - 9  of 9')
-    within('#facet-author li', text: 'Erdem') do
-      expect(find('.facet-label')).to have_text cipa_c
-      expect(find('.facet-count')).to have_text '9'
-    end
 
-    visit solr_document_path(10551688)
-    # "Also Listed Under Çıpa, H. Erdem, 1971-"
-    click_link('H. Erdem, 1971')
-    expect(find('.index_toolbar')).to have_text('1 - 9  of 9')
+    total = find('.index_toolbar').text[/of\s+([\d,]+)/, 1]
+    expect(total).to be_present
+    # one facet value, not one per Unicode form
+    expect(page).to have_css('#facet-author li', text: 'Erdem', count: 1)
     within('#facet-author li', text: 'Erdem') do
       expect(find('.facet-label')).to have_text cipa_c
-      expect(find('.facet-count')).to have_text '9'
+      expect(find('.facet-count')).to have_text total
     end
+    expect(total.delete(',').to_i).to be >= 9
   end
 
   # NEXT-1317 - Incorrect search results for series with parenthesis.

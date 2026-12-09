@@ -110,5 +110,58 @@ describe SearchBuilder do
       solr = SearchBuilder.new(govdocs_scope).with({ 'q' => 'wiretap' }.with_indifferent_access).to_hash
       expect(solr['foia']).to eq('include')
     end
+
+    context 'when Rails applies the FOIA exclusion (foia_exclusion: true)' do
+      before do
+        allow(APP_CONFIG).to receive(:[]).and_call_original
+        allow(APP_CONFIG).to receive(:[]).with('foia_exclusion').and_return(true)
+      end
+
+      let(:foia_fq) { SearchBuilder::FOIA_EXCLUSION_FQ }
+
+      it 'filters FOIA records out of a search with no FOIA parameter' do
+        expect(Array.wrap(solr_params_for('q' => 'wiretap')['fq'])).to include(foia_fq)
+        expect(Array.wrap(solr_params_for({})['fq'])).to include(foia_fq)
+      end
+
+      it 'adds the filter only once to an old URL that carries it' do
+        fqs = Array.wrap(solr_params_for('q' => 'wiretap', 'f' => { '-format' => ['FOIA Document'] })['fq'])
+        expect(fqs.count(foia_fq)).to eq(1)
+      end
+
+      it 'leaves the filter off with foia=include and for look-ups' do
+        expect(Array.wrap(solr_params_for('q' => 'wiretap', 'foia' => 'include')['fq'])).to_not include(foia_fq)
+        expect(Array.wrap(solr_params_for('q' => '{!lucene}id:(123 OR 456)')['fq'])).to_not include(foia_fq)
+      end
+
+      # nearby-on-shelf replaces q after the processor chain has run
+      it 'leaves the filter off for a look-up merged in after the chain' do
+        builder = SearchBuilder.new(scope).with({ 'q' => 'wiretap' }.with_indifferent_access)
+                               .merge(q: '{!lucene}shelfkey:("a" OR "b")', defType: 'lucene')
+        solr = builder.to_hash
+        expect(Array.wrap(solr['fq'])).to_not include(foia_fq)
+        expect(solr['foia']).to eq('include')
+      end
+
+      it 'leaves the filter off in U.S. Government Information and other indexes' do
+        %w[govdocs geo dlc].each do |source|
+          config = Spectrum::SearchEngines::Solr.generate_config(source)
+          builder = SearchBuilder.new(double('scope', blacklight_config: config))
+          fqs = Array.wrap(builder.with({ 'q' => 'wiretap' }.with_indifferent_access).to_hash['fq'])
+          expect(fqs).to_not include(foia_fq), "#{source} got the FOIA filter"
+        end
+      end
+    end
+
+    context 'when Solr applies the FOIA exclusion (clio9, foia_exclusion: false)' do
+      before do
+        allow(APP_CONFIG).to receive(:[]).and_call_original
+        allow(APP_CONFIG).to receive(:[]).with('foia_exclusion').and_return(false)
+      end
+
+      it 'sends no FOIA filter of its own' do
+        expect(Array.wrap(solr_params_for('q' => 'wiretap')['fq'])).to_not include(SearchBuilder::FOIA_EXCLUSION_FQ)
+      end
+    end
   end
 end

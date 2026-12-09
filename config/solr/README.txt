@@ -18,10 +18,11 @@ Upload / reload exactly as below, using -confdir config/solr/configsets/clio9
 Rollout:
   Phase 1  Load clio9 and re-index.  The current Rails code keeps working:
            solrconfig.xml still answers select?qt=search / qt=document.
-           At the same time set foia_exclusion: false in app_config.yml:
            Solr now leaves FOIA records out unless a request sends
            foia=include (Rails does for U.S. Government Information and
-           for id look-ups).
+           for id look-ups).  foia_exclusion in app_config.yml can stay
+           true (Rails adds the same filter; harmless) and be set to false
+           whenever convenient after the cutover.
   Phase 2  Set solr_path_routing: true in app_config.yml.  Rails then
            searches at /select with no qt, and fetches records from
            Solr's built-in /get?ids=...  Then, in solrconfig.xml, rename

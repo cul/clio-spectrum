@@ -258,15 +258,8 @@ module DatasourcesHelper
       return articles_index_path('q' => query, 'new_search' => true)
     end
 
-    exclude_foia = '' 
-    if APP_CONFIG['foia_exclusion']
-      if (['catalog','new_arrivals'].include?(source))
-        exclude_foia = '&f[-format][]=FOIA+Document'
-      end
-    end
-
-
-    "/#{source}?" + { q: query }.to_query + exclude_foia
+    # NEXT-1645 - no FOIA parameter: searches leave FOIA out by default
+    "/#{source}?" + { q: query }.to_query
   end
 
   def datasource_switch_link(title, source, *args)

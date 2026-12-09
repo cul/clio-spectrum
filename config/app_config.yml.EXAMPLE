@@ -23,11 +23,14 @@ _all_environments:
   # See Spectrum::SolrRepository#send_and_receive.
   solr_path_routing: false
 
-  # NEXT-1645 - old FOIA exclusion: adds f[-format][]=FOIA Document to
-  # search URLs.  The clio9 Solr configset excludes FOIA records itself,
-  # so set this to false when switching to clio9; search URLs that still
-  # carry the old parameter are then redirected without it.
-  foia_exclusion: false
+  # NEXT-1645 - FOIA records are left out of every search except U.S.
+  # Government Information, unless the URL says foia=include.  When true,
+  # Rails adds that filter to each search (needed with the Solr 8 config).
+  # The clio9 Solr configset does it itself, so with clio9 this may be
+  # true (a harmless duplicate filter) or false.  Either way search URLs
+  # carry no FOIA parameter; old URLs with f[-format][]=FOIA Document are
+  # redirected without it.
+  foia_exclusion: true
 
   # URL to Columbia University's Google Search Appliance, used by the 
   # search box on Columbia University's home-page 
