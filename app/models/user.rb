@@ -58,11 +58,19 @@ class User < ApplicationRecord
   end
 
   def culstaff?
+    # obsolete
+    # return true if self.has_affil('CUL_culis')
+    # the "CUL" affils are transitional...
     return true if self.has_affil('CUL_allstaff')
-    return true if self.has_affil('CUL_culis')
     # Let our partners in BC and TC use staff-only features
     return true if self.has_affil('CUL_bcpartners')
     return true if self.has_affil('CUL_tcpartners')
+    # ...the new modern affils
+    return true if self.has_affil('LIB_allstaff')
+    return true if self.has_affil('LIB_bcpartners')
+    return true if self.has_affil('LIB_hslpartners')
+    return true if self.has_affil('LAW_library_libstaff')
+
     return false
   end
 
