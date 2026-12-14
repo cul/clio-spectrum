@@ -98,6 +98,107 @@ describe SearchBuilder do
                              'advanced_operator' => 'XOR) OR (*:*')['q']).to include(' AND ')
     end
 
+    describe 'advanced search' do
+      def advanced(boxes, extra = {})
+        adv = {}
+        boxes.each_with_index do |(field, value), i|
+          adv[(i + 1).to_s] = { 'field' => field, 'value' => value }
+        end
+        solr_params_for({ 'search_field' => 'advanced', 'adv' => adv }.merge(extra))
+      end
+
+      it 'builds one nested edismax clause for a single box' do
+        solr = advanced([%w[all_fields hamlet]])
+        expect(solr['defType']).to eq('lucene')
+        expect(solr['q']).to eq(%q(_query_:"{!edismax mm='-10%' v=$adv_q1}"))
+        expect(solr['adv_q1']).to eq('hamlet')
+      end
+
+      it "uses the field's own qf/pf, without its type= (always edismax)" do
+        solr = advanced([%w[author shakespeare]])
+        expect(solr['q']).to eq(%q(_query_:"{!edismax mm='-10%' qf=$author_qf pf=$author_pf v=$adv_q1}"))
+        expect(solr['q']).to_not include('type=')
+      end
+
+      it 'quotes local-param values that need it, and keeps $references bare' do
+        solr = advanced([%w[series_title penguin]])
+        expect(solr['q']).to include('qf=title_series_txt pf=title_series_txt')
+        expect(solr['q']).to include("mm='-10%'")
+      end
+
+      # NEXT-1806, NEXT-2078 - typed double quotes travel untouched
+      it "keeps the user's double quotes out of the query string" do
+        solr = advanced([['subject', '"rock music"'], ['all_fields', 'say "hello" there']])
+        expect(solr['adv_q1']).to eq('"rock music"')
+        expect(solr['adv_q2']).to eq('say "hello" there')
+        expect(solr['q'].scan('"').size).to eq(4) # only the two _query_:"..." wrappers
+      end
+
+      it 'cleans each box like a basic search (?, free-standing dashes, ISBN hyphens)' do
+        solr = advanced([['all_fields', 'are you listening? architecture'],
+                         ['all_fields', 'huw watkins - dream'],
+                         ['isbn', '978-90-04-26486-1']])
+        expect(solr['adv_q1']).to eq('are you listening architecture')
+        expect(solr['adv_q2']).to eq('huw watkins dream')
+        expect(solr['adv_q3']).to eq('9789004264861')
+      end
+
+      # NEXT-922 - empty boxes must not be ANDed in
+      it 'skips empty boxes, and boxes that clean up to nothing, and renumbers' do
+        solr = advanced([['all_fields', ''], ['all_fields', '  '], ['all_fields', '?'], %w[title lear]])
+        expect(solr['q']).to eq(%q(_query_:"{!edismax mm='-10%' qf=$title_qf pf=$title_pf v=$adv_q1}"))
+        expect(solr['adv_q1']).to eq('lear')
+        expect(solr.keys.grep(/\Aadv_q/)).to eq(['adv_q1'])
+      end
+
+      it 'searches everything (no q) when every box is empty' do
+        solr = advanced([['all_fields', ''], ['title', '']])
+        expect(solr['q']).to be_blank
+      end
+
+      it 'joins boxes with AND by default, OR when asked' do
+        boxes = [%w[all_fields a], %w[all_fields b], %w[all_fields c]]
+        expect(advanced(boxes)['q'].scan(' AND ').size).to eq(2)
+        expect(advanced(boxes, 'advanced_operator' => 'OR')['q'].scan(' OR ').size).to eq(2)
+        expect(advanced(boxes, 'advanced_operator' => 'or')['q']).to include(' OR ')
+      end
+
+      # NEXT-1411 - top-level mm=0 for OR must not reach the boxes
+      it 'sets mm inside every box, so an OR search keeps each box strict' do
+        solr = advanced([%w[all_fields a], %w[all_fields b]], 'advanced_operator' => 'OR')
+        expect(solr['mm']).to eq('0')
+        expect(solr['q'].scan("mm='-10%'").size).to eq(2)
+      end
+
+      it "adds a field's filters (Journal Title) without its defType" do
+        solr = advanced([['journal_title', 'japan times']])
+        expect(Array(solr['fq'])).to include('format:Journal\/Periodical')
+        expect(solr['defType']).to eq('lucene')
+      end
+
+      it 'treats an unknown field as All Fields' do
+        solr = advanced([%w[no_such_field hamlet]])
+        expect(solr['q']).to eq(%q(_query_:"{!edismax mm='-10%' v=$adv_q1}"))
+      end
+
+      it 'is left alone by the basic-search clean-up and the long-query trim' do
+        long = (['word'] * 60).join(' ')
+        solr = advanced([['all_fields', long]])
+        expect(solr['q']).to start_with('_query_:')
+        expect(solr['adv_q1'].split.size).to eq(60)
+      end
+
+      it 'keeps facet filters alongside the boxes' do
+        solr = advanced([%w[all_fields hamlet]], 'f' => { 'format' => ['Book'] })
+        expect(Array(solr['fq']).join(' ')).to include('format:"Book"')
+      end
+
+      it 'still gets the FOIA filter when Rails applies it' do
+        stub_const('APP_CONFIG', APP_CONFIG.merge('foia_exclusion' => true))
+        expect(Array(advanced([%w[all_fields hamlet]])['fq'])).to include(SearchBuilder::FOIA_EXCLUSION_FQ)
+      end
+    end
+
     # NEXT-1645 - FOIA
     it 'asks Solr to include FOIA records only when the URL says so' do
       expect(solr_params_for('q' => 'wiretap')['foia']).to be_nil
@@ -112,10 +213,7 @@ describe SearchBuilder do
     end
 
     context 'when Rails applies the FOIA exclusion (foia_exclusion: true)' do
-      before do
-        allow(APP_CONFIG).to receive(:[]).and_call_original
-        allow(APP_CONFIG).to receive(:[]).with('foia_exclusion').and_return(true)
-      end
+      before { stub_const('APP_CONFIG', APP_CONFIG.merge('foia_exclusion' => true)) }
 
       let(:foia_fq) { SearchBuilder::FOIA_EXCLUSION_FQ }
 
@@ -153,11 +251,16 @@ describe SearchBuilder do
       end
     end
 
-    context 'when Solr applies the FOIA exclusion (clio9, foia_exclusion: false)' do
-      before do
-        allow(APP_CONFIG).to receive(:[]).and_call_original
-        allow(APP_CONFIG).to receive(:[]).with('foia_exclusion').and_return(false)
+    context 'when app_config.yml has no foia_exclusion' do
+      before { stub_const('APP_CONFIG', APP_CONFIG.except('foia_exclusion')) }
+
+      it 'lets Rails add the filter (safe on Solr 8 and on clio9)' do
+        expect(Array.wrap(solr_params_for('q' => 'wiretap')['fq'])).to include(SearchBuilder::FOIA_EXCLUSION_FQ)
       end
+    end
+
+    context 'when Solr applies the FOIA exclusion (clio9, foia_exclusion: false)' do
+      before { stub_const('APP_CONFIG', APP_CONFIG.merge('foia_exclusion' => false)) }
 
       it 'sends no FOIA filter of its own' do
         expect(Array.wrap(solr_params_for('q' => 'wiretap')['fq'])).to_not include(SearchBuilder::FOIA_EXCLUSION_FQ)

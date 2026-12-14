@@ -13,8 +13,10 @@ module DatasourcesHelper
     results
   end
 
+  # (an empty "q=" is an active query too: it lists every record; it used
+  # to be recognized by the commit=Search the form button sent)
   def active_query?
-    !(params['q'].to_s.empty? &&
+    !(params['q'].nil? &&
        params.keys.all? { |k| !k.include?('s.') } &&
        params['f'].to_s.empty? &&
        params['commit'].to_s.empty?

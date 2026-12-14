@@ -50,26 +50,59 @@ describe 'Author links', :skip_travis do
   end
 end
 
+# The search forms no longer send commit, utf8 or search_field=all_fields
+# (clean_search_urls.js; not run by these specs' driver), and old URLs that
+# carry them are not redirected: the parameters are dropped on the server,
+# so every link on the results page - and so the next URL - is clean.
 describe 'Clean search URLs', :skip_travis do
-  def current_query
-    URI.parse(current_url).query.to_s
+  def page_links
+    all('#facets a, .index_toolbar a, .constraints-container a, .pagination a, .search_box a')
+      .map { |a| a[:href].to_s }.reject { |href| href.blank? || href.start_with?('#') }
   end
 
-  it 'drops commit, utf8 and search_field=all_fields' do
+  def expect_clean_links(*unwanted)
+    links = page_links
+    expect(links).to_not be_empty
+    links.each do |href|
+      unwanted.each { |pattern| expect(CGI.unescape(href)).to_not match(pattern), href }
+    end
+  end
+
+  it 'answers an old URL directly (no redirect) and builds clean links from it' do
     visit '/catalog?q=horse&search_field=all_fields&commit=Search&utf8=%E2%9C%93'
-    expect(current_query).to eq('q=horse')
+    expect(current_url).to include('commit=Search') # no redirect, no extra round trip
     expect(page).to have_css('#documents .document.result')
+    expect_clean_links(/[?&](commit|utf8)=/, /search_field=all_fields/)
   end
 
-  it 'keeps a fielded search_field' do
+  it 'keeps a fielded search_field in the links' do
     visit '/catalog?q=horse&search_field=title&commit=Search'
-    expect(current_query).to eq('q=horse&search_field=title')
+    expect(page_links.select { |href| href.include?('q=horse') })
+      .to all(include('search_field=title'))
+    expect_clean_links(/[?&]commit=/)
   end
 
-  it 'still runs a blank search as a search' do
+  it 'still runs a blank search as a search, with clean links' do
     visit '/catalog?q=&search_field=all_fields&commit=Search'
-    expect(current_query).to eq('q=')
     expect(page).to have_css('#documents .document.result')
+    expect_clean_links(/[?&](commit|utf8)=/, /search_field=all_fields/)
+
+    # (the date-range plugin's "Unknown" link carries search_field=dummy_range
+    # on purpose; only the meaningless all_fields default is unwanted)
+    visit '/new_arrivals?q='
+    expect(page).to have_css('#documents .document.result')
+    expect_clean_links(/[?&](commit|utf8)=/, /search_field=all_fields/)
+  end
+
+  it "has search forms that don't send commit or utf8" do
+    visit catalog_index_path
+    expect(page).to have_css('.search_boxes form', visible: :all)
+    expect(page).to_not have_css('.search_boxes form input[name=utf8]', visible: :all)
+    expect(page).to_not have_css('.search_boxes form [name=commit]', visible: :all)
+
+    visit databases_index_path
+    expect(page).to_not have_css('.databases_browse_by form input[name=utf8]', visible: :all)
+    expect(page).to_not have_css('.databases_browse_by form [name=commit]', visible: :all)
   end
 
   it 'leaves record-page subject links without extra parameters' do
@@ -109,20 +142,34 @@ describe 'FOIA documents', :skip_travis do
     end
   end
 
+  # (FOIA Document may not be among the few Format values shown, so
+  # compare counts: U.S. Government Information finds what the Catalog finds
+  # for the same government documents with FOIA included)
   it 'are included in U.S. Government Information' do
+    count = -> { find('.index_toolbar').text[/of\s+([\d,]+)/, 1].to_s.delete(',').to_i }
+
     visit govdocs_index_path(q: 'wiretap')
-    within('#facet-format') do
-      expect(page).to have_text('FOIA Document')
-      expect(page).to_not have_text('NOT FOIA Document')
-    end
+    within('#facet-format') { expect(page).to_not have_text('NOT FOIA Document') }
+    govdocs = count.call
+
+    visit catalog_index_path(q: 'wiretap', f: { format: ['US Government Document'] }, foia: 'include')
+    expect(govdocs).to eq(count.call)
   end
 
-  it 'drop the old f[-format][]=FOIA Document parameter from URLs' do
+  it 'drop the old f[-format][]=FOIA Document parameter from the links of old URLs' do
     visit '/catalog?q=wiretap&f%5B-format%5D%5B%5D=FOIA+Document'
-    expect(URI.parse(current_url).query).to eq('q=wiretap')
     within('#facet-format') do
       expect(page).to have_text('NOT FOIA Document', count: 1)
     end
+    links = all('#facets a, .index_toolbar a, .constraints-container a').map { |a| CGI.unescape(a[:href].to_s) }
+    expect(links.grep(/-format/)).to be_empty
+    expect(page).to_not have_css('.constraints-container', text: 'FOIA')
+
+    # ...and the FOIA toggle still works from such a URL
+    find('#facet-format a.remove[title="Include FOIA documents"]').click
+    expect(current_url).to include('foia=include')
+    expect(CGI.unescape(current_url)).to_not include('-format')
+    within('#facet-format') { expect(page).to_not have_text('NOT FOIA Document') }
   end
 
   it 'leave no FOIA parameter in a search from the search box' do
@@ -131,6 +178,7 @@ describe 'FOIA documents', :skip_travis do
       fill_in 'q', with: 'wiretap'
       find('button[type=submit]').click
     end
-    expect(URI.parse(current_url).query).to eq('q=wiretap')
+    expect(CGI.unescape(current_url)).to_not include('FOIA')
+    within('#facet-format') { expect(page).to have_text('NOT FOIA Document') }
   end
 end

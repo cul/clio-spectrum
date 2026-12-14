@@ -17,7 +17,7 @@ class CatalogController < ApplicationController
 
   # Staff copy, paste and email search URLs: keep them short.
   # (prepended after the line above, so this runs first)
-  prepend_before_action :redirect_to_clean_search_url, only: :index
+  prepend_before_action :drop_noise_search_params, only: [:index, :facet, :range_limit]
 
   # We want to know our datasource for any action
   before_action { @source = active_source }
@@ -42,10 +42,11 @@ class CatalogController < ApplicationController
     # this will show the execution order of before filters:
     #   logger.debug "#{   _process_action_callbacks.map(&:filter) }"
 
-    if params['q'] == ''
-      params['commit'] ||= 'Search'
-      params['search_field'] ||= 'all_fields'
-    end
+    # An empty search ("q=") lists every record of the datasource.  (This
+    # used to add commit=Search and search_field=all_fields to params, which
+    # then spread to every link on the results page; see the landing-page
+    # test below and DatasourcesHelper#active_query? instead.)
+    empty_search = params['q'] == ''
 
     # items-per-page ("rows" param) should be a persisent browser setting
     if params['rows'] && (params['rows'].to_i > 1)
@@ -70,7 +71,7 @@ class CatalogController < ApplicationController
     @filters = params[:f] || []
 
     # replicates has_search_parameters?() from blacklight's catalog_helper_behavior.rb
-    @show_landing_pages = (params[:q].blank? && @filters.blank? && params[:search_field].blank?)
+    @show_landing_pages = (params[:q].blank? && !empty_search && @filters.blank? && params[:search_field].blank?)
 
     # Only do the following if we have search parameters
     # (i.e., if show-landing-pages is false)
@@ -293,49 +294,78 @@ class CatalogController < ApplicationController
     end
   end
 
-  # Redirect a search URL to the same search without parameters that carry
-  # no meaning, so the address bar shows what staff should copy and share:
-  #   commit=Search, utf8=✓         - left by form buttons and old links
-  #   search_field=all_fields       - the default whenever q is present
+  # Search parameters that carry no meaning:
+  #   commit=Search, utf8=✓         - sent by form buttons and form_tag
+  #   search_field=all_fields       - the default whenever q is given (even q=)
   #   f[-format][]=FOIA Document    - the old FOIA exclusion; every search
   #                                   now leaves FOIA out unless the URL
   #                                   says foia=include (see
   #                                   SearchBuilder#add_foia_to_solr)
-  # Advanced searches and non-HTML formats are left alone.
-  CLEAN_URL_NOISE_PARAMS = %w[commit utf8].freeze
+  # The search forms no longer send them (clean_search_urls.js), but old
+  # bookmarks, emailed links and browsers without that script still do.
+  # They are dropped from params here - no redirect, no extra round trip -
+  # so every link drawn on the page (facets, sort, paging, "You searched
+  # for", the FOIA toggle) is built without them, and the next click lands
+  # on a clean URL.
+  #   empty advanced-search rows, advanced_operator=AND (the default)
+  NOISE_SEARCH_PARAMS = %w[commit utf8].freeze
   FOIA_FORMAT = 'FOIA Document'.freeze
 
-  def redirect_to_clean_search_url
-    return unless request.get? && request.format.html?
-    return if params['show_advanced'] || params['search_field'] == 'advanced'
+  # Blacklight::Catalog#has_search_parameters? is a controller helper_method,
+  # so it - not SearchHelper#has_search_parameters? - is what views call.
+  # It doesn't count an empty search ("q=", every record) as a search; that
+  # used to be papered over by adding search_field=all_fields to params.
+  def has_search_parameters?
+    super || params['q'] == ''
+  end
 
-    clean = request.query_parameters.to_h.deep_dup
-    changed = false
+  def drop_noise_search_params
+    dropped = NOISE_SEARCH_PARAMS.reject { |key| params.delete(key).nil? }
 
-    CLEAN_URL_NOISE_PARAMS.each do |key|
-      changed = true unless clean.delete(key).nil?
+    if params['search_field'] == 'all_fields' && params.key?('q')
+      params.delete('search_field')
+      dropped << 'search_field'
     end
 
-    if clean['search_field'] == 'all_fields' && clean.key?('q')
-      clean.delete('search_field')
-      changed = true
+    # Advanced search: empty rows (the form always sends all five) and the
+    # default operator.  ApplicationController#condense_advanced_search_params
+    # does the same later, but Blacklight has copied params for its links
+    # by then.
+    if params['adv'].respond_to?(:each_pair)
+      rows = []
+      params['adv'].each_pair do |_row, attrs|
+        next unless attrs.respond_to?(:[])
+        next if attrs['field'].to_s.empty? || attrs['value'].to_s.strip.empty?
+        rows << { 'field' => attrs['field'], 'value' => attrs['value'] }
+      end
+      if rows.size != params['adv'].keys.size
+        params['adv'] = rows.each_with_index.map { |attrs, i| [(i + 1).to_s, attrs] }.to_h
+        dropped << 'empty adv rows'
+      end
+    end
+    if params['advanced_operator'] == 'AND'
+      params.delete('advanced_operator')
+      dropped << 'advanced_operator=AND'
     end
 
-    # (with foia=include, a FOIA negation is the user's own choice: keep it)
-    unless active_source == 'govdocs' || clean['foia'] == 'include'
-      negated_formats = clean['f'].is_a?(Hash) ? clean['f']['-format'] : nil
-      if negated_formats.is_a?(Array) && negated_formats.include?(FOIA_FORMAT)
-        negated_formats.delete(FOIA_FORMAT)
-        clean['f'].delete('-format') if negated_formats.empty?
-        clean.delete('f') if clean['f'].empty?
-        changed = true
+    # (in U.S. Government Information, or with foia=include, a FOIA
+    # negation is the user's own choice: keep it)
+    unless active_source == 'govdocs' || params['foia'] == 'include'
+      facets = params['f']
+      negated = facets.respond_to?(:key?) && facets.key?('-format') ? Array(facets['-format']) : []
+      if negated.include?(FOIA_FORMAT)
+        remaining = negated - [FOIA_FORMAT]
+        if remaining.empty?
+          facets.delete('-format')
+        else
+          facets['-format'] = remaining
+        end
+        params.delete('f') if facets.keys.empty?
+        dropped << 'f[-format][]=FOIA Document'
       end
     end
 
-    return unless changed
-
-    query_string = clean.to_query
-    redirect_to(query_string.empty? ? request.path : "#{request.path}?#{query_string}")
+    Rails.logger.debug "[clean URLs] dropped from params: #{dropped.join(', ')}" if dropped.any?
   end
 
   def preprocess_search_params
@@ -367,6 +397,9 @@ class CatalogController < ApplicationController
     if params['adv'] && params['adv'].is_a?(Hash)
       params['adv'].each do |_rank, advanced_param|
         next unless val = advanced_param['value']
+        # an empty box stays empty (wrapping it in quotes below would make
+        # it a box that matches nothing)
+        next if val.blank?
         if advanced_param['field'] == 'title_starts_with'
           unless val =~ /^".*"$/
             # advanced_param['value'].gsub!(/"/, '\"')    # escape any double-quotes instead?

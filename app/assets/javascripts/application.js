@@ -58,6 +58,7 @@
 //= require async-search
 //= require best_bets
 //= require catalog
+//= require clean_search_urls
 //= require confetti
 //= require datasources
 //= require datatables

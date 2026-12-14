@@ -129,13 +129,28 @@ class SearchBuilder < Blacklight::SearchBuilder
     q = params[:q]
     params[:foia] = 'include' if q.is_a?(String) && q.start_with?('{!lucene}')
 
-    return params unless APP_CONFIG['foia_exclusion']
-    return params if params[:foia] == 'include'
-    return params if FOIA_FREE_SOURCES.include?(blacklight_config.source.to_s)
+    reason = if params[:foia] == 'include'
+               'foia=include (URL, U.S. Government Information, or a look-up)'
+             elsif !foia_filter_in_rails?
+               'foia_exclusion is false: Solr (clio9) leaves FOIA out'
+             elsif FOIA_FREE_SOURCES.include?(blacklight_config.source.to_s)
+               "#{blacklight_config.source} searches another index"
+             end
+    # (to_hash runs many times per search: log the decision once)
+    Rails.logger.debug "[FOIA] #{reason ? "no Rails filter: #{reason}" : "Rails filter: fq #{FOIA_EXCLUSION_FQ}"}" unless @foia_logged
+    @foia_logged = true
+    return params if reason
 
     filters = Array.wrap(params[:fq])
     params[:fq] = filters + [FOIA_EXCLUSION_FQ] unless filters.include?(FOIA_EXCLUSION_FQ)
     params
+  end
+
+  # A missing foia_exclusion counts as true: Rails then adds the filter,
+  # which Solr 8 needs and the clio9 config merely repeats.  Only an
+  # explicit "foia_exclusion: false" leaves it to Solr.
+  def foia_filter_in_rails?
+    APP_CONFIG.fetch('foia_exclusion', true) != false
   end
 
   # NEXT-1411 - Incomplete search results
@@ -269,8 +284,12 @@ class SearchBuilder < Blacklight::SearchBuilder
     clauses = []
     advanced_search_queries(blacklight_params).each do |field_name, value|
       # NEXT-922 - skip over empty advanced-search fields (don't AND empty strings)
+      typed = value
       value = self.class.normalize_user_query(value)
-      next if value.blank?
+      if value.blank?
+        Rails.logger.debug "[advanced search] skip empty box #{field_name.inspect} (typed #{typed.inspect})"
+        next
+      end
 
       param_name = "adv_q#{clauses.size + 1}"
       solr_parameters[param_name] = value
@@ -281,6 +300,9 @@ class SearchBuilder < Blacklight::SearchBuilder
       #    solr_parameters={:defType=>"lucene", :fq=>["format:Journal\\/Periodical"]},
       #    solr_local_parameters={:type=>"edismax", :qf=>"$title_qf", :pf=>"$title_pf"}, ...>
       search_field_def = blacklight_config.search_fields[field_name]
+      Rails.logger.debug "[advanced search] box #{param_name}: field #{field_name.inspect}" \
+                         "#{search_field_def ? '' : ' (not a configured search field: plain All Fields query)'}, " \
+                         "typed #{typed.inspect}, searched #{value.inspect}"
 
       # Searching by some fields obliges us to merge in specific solr
       # parameters (e.g., a "Journal Title" search adds an fq on format).
@@ -290,6 +312,7 @@ class SearchBuilder < Blacklight::SearchBuilder
           next if key.to_s == 'defType'
           solr_parameters[key] ||= []
           solr_parameters[key] |= Array(val)
+          Rails.logger.debug "[advanced search] box #{param_name}: field adds #{key}=#{Array(val).inspect}"
         end
       end
 
@@ -308,14 +331,19 @@ class SearchBuilder < Blacklight::SearchBuilder
 
       clauses << "_query_:\"{!edismax #{local_params_string} v=$#{param_name}}\""
     end
-    return if clauses.empty?
+    if clauses.empty?
+      Rails.logger.debug '[advanced search] no non-empty boxes: searching everything'
+      return
+    end
 
-    operator = advanced_search_operator(blacklight_params).to_s.upcase
-    operator = 'AND' unless %w[AND OR].include?(operator)
+    requested = advanced_search_operator(blacklight_params).to_s.upcase
+    operator = %w[AND OR].include?(requested) ? requested : 'AND'
+    Rails.logger.debug "[advanced search] operator #{requested.inspect} not AND/OR, using AND" if operator != requested
 
     solr_parameters[:defType] = 'lucene'
     solr_parameters[:q] = clauses.join(" #{operator} ")
-    Rails.logger.debug "ADVANCED SEARCH q: #{solr_parameters[:q]}"
+    Rails.logger.debug "[advanced search] q: #{solr_parameters[:q]}"
+    Rails.logger.debug "[advanced search] fq: #{Array(solr_parameters[:fq]).inspect}"
   end
 
   ##
