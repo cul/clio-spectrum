@@ -7,11 +7,18 @@
 - unless Rails.env == 'DoNotShowMiniBrowse'
   -# - if document['shelfkey']
 
+  -# NEXT-1150 - records whose only "call numbers" are the placeholder
+  -# "No call number assigned" cannot be browsed, even though they were
+  -# indexed with a shelfkey for it.
+  - item_displays = Array(document['item_display'])
+  - placeholders_only = item_displays.present? && item_displays.all? { |d| get_call_number(d).to_s =~ /\A\s*no call number/i }
+  - browsable = document['shelfkey'].present? && !placeholders_only
+
   #mini_browse_panel.well.well-sm
     .row
       .col-xs-7
         -# The "Title" gets special language if there's no current shelfkey
-        - if document['shelfkey']
+        - if browsable
           = render '/browse/browse_title'
         - else
           - label = t('blacklight.browse.unavailable')
@@ -20,7 +27,7 @@
         
         -# Many of these display elements only show if we
         -# have a valid shelfkey for browsing...
-        - if document['shelfkey']
+        - if browsable
 
           -# These are the Show/Hide toggle buttons
           .btn-group
@@ -49,6 +56,6 @@
     #mini_browse_list.row
       .col-xs-12
         -# We can't browse unless this document has a shelfkey
-        - if document['shelfkey']
+        - if browsable
           = render "/_formats/clio/catalog_show_nearby", document: document
   

@@ -485,17 +485,23 @@ end
 
 # Shelf Browse support fields
 
+# NEXT-1150 - a 991 whose call number is the placeholder
+# "No call number assigned" gives no browsable shelf position.
+BROWSABLE_991 = lambda do |field991|
+  field991 && field991['b'] && field991['a'].to_s !~ /\A\s*no call number/i
+end
+
 to_field 'shelfkey' do |record, accumulator|
   id = Marc21.extract_marc_from(record, '001', first: true).first
   record.fields('991').each do |field991|
-    next unless field991 && field991['b']
+    next unless BROWSABLE_991.call(field991)
     accumulator << "#{field991['b'].downcase}+#{id}"
   end
 end
 to_field 'reverse_shelfkey' do |record, accumulator|
   id = Marc21.extract_marc_from(record, '001', first: true).first
   record.fields('991').each do |field991|
-    next unless field991 && field991['b']
+    next unless BROWSABLE_991.call(field991)
     accumulator << TrajectUtility.reverseString("#{field991['b'].downcase}+#{id}")
   end
 end
@@ -503,7 +509,7 @@ end
 to_field 'item_display' do |record, accumulator|
   id = Marc21.extract_marc_from(record, '001', first: true).first
   record.fields('991').each do |field991|
-    next unless field991 && field991['a'] && field991['b']
+    next unless field991 && field991['a'] && BROWSABLE_991.call(field991)
     display_call_number = field991['a']
     shelfkey = "#{field991['b'].downcase}+#{id}"
     reverse_shelfkey = TrajectUtility.reverseString("#{field991['b'].downcase}+#{id}")

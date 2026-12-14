@@ -3,7 +3,8 @@
 
 
 .search_box{ :class => ("selected" if has_advanced_params?) }
-  = form_tag catalog_index_path, :class => "form-horizontal", :method => "GET" do
+  -# (no utf8=✓, no named button: they only lengthen the search URL)
+  = form_tag catalog_index_path, :class => "form-horizontal", :method => "GET", :enforce_utf8 => false do
 
     = standard_hidden_keys_for_search
 
@@ -11,7 +12,7 @@
       Match
       = select_tag :advanced_operator, options_for_select([["all", "AND"], ["any", 'OR']], params['advanced_operator'] || 'AND' ), :class => "input-mini"
       of the following criteria:
-      %button.btn.advanced_search_button.btn-primary{:name => "commit", :type => "submit", :value => "Search"}
+      %button.btn.advanced_search_button.btn-primary{:type => "submit"}
         %span.glyphicon.glyphicon-search.icon-white
         %span.hidden-xs Search
       =link_to "Basic Search", "#", class: "btn btn-default advanced_search_toggle"

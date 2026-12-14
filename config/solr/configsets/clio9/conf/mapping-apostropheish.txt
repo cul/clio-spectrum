@@ -1,0 +1,28 @@
+# Apostrophe-like characters -> ASCII apostrophe (U+0027)
+#
+# Used by MappingCharFilterFactory in schema.xml, at index AND query time,
+# so every apostrophe-like character searches the same way.
+# The modifier letters below are Unicode "letters", so without this map
+# WordDelimiterGraphFilter keeps them inside the word instead of treating
+# them as a word delimiter.
+#
+# See NEXT-824 (Apostrophe character), NEXT-1066 (Series link with ʼ).
+
+# MODIFIER LETTER PRIME
+"ʹ" => "'"
+# MODIFIER LETTER TURNED COMMA (ʻ - ʻayn in romanized Arabic/Hebrew)
+"ʻ" => "'"
+# MODIFIER LETTER APOSTROPHE (ʼ - alif/hamza)
+"ʼ" => "'"
+# MODIFIER LETTER REVERSED COMMA
+"ʽ" => "'"
+# MODIFIER LETTER RIGHT HALF RING
+"ʾ" => "'"
+# MODIFIER LETTER LEFT HALF RING
+"ʿ" => "'"
+# LEFT SINGLE QUOTATION MARK
+"‘" => "'"
+# RIGHT SINGLE QUOTATION MARK (typographic apostrophe)
+"’" => "'"
+# SINGLE HIGH-REVERSED-9 QUOTATION MARK
+"‛" => "'"

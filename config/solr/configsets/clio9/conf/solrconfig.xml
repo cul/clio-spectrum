@@ -1,0 +1,351 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!--
+  CLIO (Blacklight 6) solrconfig.xml for Solr 9.x, written to carry forward
+  to Solr 10.
+
+  Requirements
+  - The analysis-extras module must be enabled on every node (see the
+    header of schema.xml).  Blacklight's generated config loads it with a
+    <lib> directive instead; that also works, but Solr 9.8+ deprecates
+    <lib>, so enabling the module on the node is the forward-looking way.
+  - Schema file is schema.xml, hand-edited (ClassicIndexSchemaFactory).
+
+  Request handlers (Blacklight-standard end state: searches at /select,
+  single records from the built-in real-time get handler at /get)
+  - All search defaults live ONCE, in <initParams name="clio_search">.
+  - PHASE 1 (now): the search handler is named "search" and is the default
+    handler, and a legacy "document" handler serves record pages.  With
+    handleSelect="true" this answers both
+      today's Rails:          select?qt=search      select?qt=document&id=X
+      Rails with routing on:  select  (no qt)       get?ids=X
+    so this configset can go live before or after the Rails switch.
+  - PHASE 2 (once app_config solr_path_routing is true everywhere):
+      * rename the "search" handler to "/select" (drop default="true")
+      * delete the "document" handler and <initParams name="clio_document">
+      * optionally set handleSelect="false"
+    (Blacklight's own Solr 10 configuration still ships handleSelect="true",
+    so this is tidying, not a Solr 10 requirement.)
+
+  While phase 1 is in effect, never add a handler named "/select": Solr
+  only looks at qt when no "/select" handler exists, so qt=document would
+  silently run a search instead of a record fetch.
+-->
+<config>
+
+  <!-- Lucene 9.12.x ships with Solr 9.8 - 9.11.  Raise to the matching
+       10.x version when moving to Solr 10 (re-index at that point). -->
+  <luceneMatchVersion>9.12</luceneMatchVersion>
+
+  <dataDir>${solr.data.dir:}</dataDir>
+
+  <directoryFactory name="DirectoryFactory"
+                    class="${solr.directoryFactory:solr.NRTCachingDirectoryFactory}"/>
+
+  <schemaFactory class="ClassicIndexSchemaFactory"/>
+
+  <indexConfig>
+    <ramBufferSizeMB>2000</ramBufferSizeMB>
+    <maxBufferedDocs>200000</maxBufferedDocs>
+  </indexConfig>
+
+  <!-- =================================================================
+       UPDATES
+       ================================================================= -->
+  <updateHandler class="solr.DirectUpdateHandler2">
+    <!-- transaction log: required for real-time get and SolrCloud -->
+    <updateLog>
+      <str name="dir">${solr.ulog.dir:}</str>
+    </updateLog>
+    <!-- hard commit for durability every 10 minutes; does not open a
+         searcher.  Traject (or an explicit commit) makes changes visible. -->
+    <autoCommit>
+      <maxTime>${solr.autoCommit.maxTime:600000}</maxTime>
+      <openSearcher>false</openSearcher>
+    </autoCommit>
+    <autoSoftCommit>
+      <maxTime>${solr.autoSoftCommit.maxTime:-1}</maxTime>
+    </autoSoftCommit>
+  </updateHandler>
+
+  <!-- =================================================================
+       QUERY-TIME CACHES AND WARMING
+       ================================================================= -->
+  <query>
+    <!-- cannot exceed the node-wide limit in solr.xml -->
+    <maxBooleanClauses>${solr.max.booleanClauses:1024}</maxBooleanClauses>
+
+    <filterCache      class="solr.CaffeineCache" size="10000" initialSize="5000" autowarmCount="1000"/>
+    <queryResultCache class="solr.CaffeineCache" size="1000"  initialSize="100"  autowarmCount="50"/>
+    <documentCache    class="solr.CaffeineCache" size="10000" initialSize="5000" autowarmCount="0"/>
+    <!-- used to facet on the multi-valued *_facet TextFields -->
+    <fieldValueCache  class="solr.CaffeineCache" size="4096"  autowarmCount="512" showItems="32"/>
+
+    <enableLazyFieldLoading>true</enableLazyFieldLoading>
+    <queryResultWindowSize>100</queryResultWindowSize>
+    <queryResultMaxDocsCached>200</queryResultMaxDocsCached>
+    <useColdSearcher>true</useColdSearcher>
+    <maxWarmingSearchers>2</maxWarmingSearchers>
+
+    <!-- Warming queries run against the default (search) handler. -->
+    <listener event="newSearcher" class="solr.QuerySenderListener">
+      <arr name="queries">
+        <lst><str name="q">iliad</str></lst>
+        <lst><str name="q">jstor</str></lst>
+        <lst><str name="q">pubmed</str></lst>
+        <lst><str name="q">proquest</str></lst>
+        <lst><str name="q">{!edismax qf=$title_qf pf=$title_pf}new york times</str><str name="defType">lucene</str></lst>
+        <lst><str name="q">factiva</str></lst>
+        <lst><str name="q">oxford english dictionary</str></lst>
+        <lst><str name="q">chicago manual style</str></lst>
+        <lst><str name="q">wall street journal</str></lst>
+        <lst><str name="q">nature</str></lst>
+        <lst><str name="q">science</str></lst>
+        <lst><str name="q">new yorker</str></lst>
+        <lst><str name="q">scopus</str></lst>
+        <lst><str name="q">lexis nexis</str></lst>
+        <lst><str name="q">"New York (N.Y.)" history</str></lst>
+      </arr>
+    </listener>
+    <listener event="firstSearcher" class="solr.QuerySenderListener">
+      <arr name="queries">
+        <lst><str name="q">iliad</str></lst>
+        <lst><str name="q">jstor</str></lst>
+        <lst><str name="q">pubmed</str></lst>
+        <lst><str name="q">proquest</str></lst>
+        <lst><str name="q">{!edismax qf=$title_qf pf=$title_pf}new york times</str><str name="defType">lucene</str></lst>
+        <lst><str name="q">factiva</str></lst>
+        <lst><str name="q">oxford english dictionary</str></lst>
+        <lst><str name="q">chicago manual style</str></lst>
+        <lst><str name="q">wall street journal</str></lst>
+        <lst><str name="q">nature</str></lst>
+        <lst><str name="q">science</str></lst>
+        <lst><str name="q">new yorker</str></lst>
+        <lst><str name="q">scopus</str></lst>
+        <lst><str name="q">lexis nexis</str></lst>
+        <lst><str name="q">"New York (N.Y.)" history</str></lst>
+      </arr>
+    </listener>
+  </query>
+
+  <!-- PHASE 1: handleSelect="true" so select?qt=... reaches the "search" /
+       "document" handlers by name.  PHASE 2: optional "false". -->
+  <requestDispatcher handleSelect="true">
+    <httpCaching never304="true"/>
+  </requestDispatcher>
+
+  <!-- =================================================================
+       SEARCH PARAMETERS (single source of truth)
+       ================================================================= -->
+  <initParams name="clio_search">
+    <lst name="defaults">
+      <str name="defType">edismax</str>
+      <str name="echoParams">explicit</str>
+      <int name="rows">10</int>
+      <str name="q.alt">*:*</str>
+
+      <!-- Split on whitespace BEFORE analysis.  This schema is built for
+           term-at-a-time parsing: autoGeneratePhraseQueries turns a single
+           typed term that splits into several tokens ("N.Y.", "Wen-Chung")
+           into a phrase, mm counts the words the user typed, and the
+           text_exact boost fields mix with text_general without edismax
+           switching to field-centric matching.  Solr 7+ defaults to
+           sow=false; this restores the behaviour the relevancy specs were
+           written against.  To compare, add &sow=false to a request. -->
+      <bool name="sow">true</bool>
+
+      <!-- all terms required up to 10 terms; 90% beyond that -->
+      <str name="mm">10&lt;90%</str>
+      <bool name="lowercaseOperators">false</bool>
+
+      <!-- default ("All Fields") search -->
+      <str name="qf">
+        boost_exact^100000
+        title_exact^1000
+        title_txt^1000
+        subtitle_txt^500
+        title_addl_txt^50
+        subject_txt^10
+        subject_variant_txt^5
+        geo_variant_txt^5
+        author_txt^250
+        author_addl_txt^250
+        author_variant_txt^10
+        identifiers_txt^10
+        text
+      </str>
+      <str name="pf">
+        boost_exact^1000000
+        title_exact^10000
+        title_starts_with^10000
+        title_txt^10000
+        subtitle_txt^5000
+        title_addl_txt^500
+        subject_txt^100
+        subject_variant_txt^50
+        geo_variant_txt^50
+        author_txt^2500
+        author_addl_txt^2500
+        author_variant_txt^100
+        identifiers_txt^100
+        text^10
+      </str>
+      <!-- No pf2/pf3.  If they are added later, list only the unanchored
+           fields: a 2- or 3-word slice of the query run against
+           boost_exact, title_exact or title_starts_with is wrapped in the
+           sentinels and boosts records whose WHOLE title is that slice.
+           And because local params fall back to request defaults, a
+           default pf2/pf3 also leaks into every fielded search. -->
+      <int name="ps">3</int>
+      <float name="tie">0.01</float>
+
+      <!-- named parameter sets, used by Blacklight search fields as
+           {!edismax qf=$title_qf pf=$title_pf} -->
+      <str name="author_qf">author_txt^20 author_variant_txt^10 author_addl_txt^5</str>
+      <str name="author_pf">author_txt^200 author_variant_txt^100 author_addl_txt^50</str>
+
+      <str name="title_qf">boost_exact^1000000 title_exact^5000 title_txt^5000 subtitle_txt^2500 title_addl_txt^1000 title_series_txt^500</str>
+      <str name="title_pf">boost_exact^10000000 title_exact^100000 title_starts_with^100000 title_txt^50000 subtitle_txt^25000 title_addl_txt^10000 title_series_txt^5000</str>
+
+      <str name="title_start_qf">boost_exact^100 title_starts_with^1</str>
+      <str name="title_start_pf">boost_exact^1000 title_exact^10 title_starts_with^10</str>
+
+      <str name="subject_qf">subject_txt^10 subject_variant_txt^5 geo_variant_txt^5</str>
+      <str name="subject_pf">subject_txt^100 subject_variant_txt^50 geo_variant_txt^50</str>
+
+      <!-- marc_display is large: fetched only by the document handler -->
+      <str name="fl">
+        id, score,
+        author_display, author_vern_display, author_facet,
+        title_display, title_vern_display, title_series_display,
+        subtitle_display, subtitle_vern_display,
+        format, material_type_display, physical_description_display,
+        isbn_display, oclc_display, lccn_display,
+        language_facet, pub_date_facet, acq_dt,
+        full_publisher_display, pub_place_display, pub_name_display,
+        pub_year_display, pub_country_facet,
+        summary_display,
+        database_restrictions_display, database_summary_display,
+        database_hilcc_facet, database_resource_type_facet,
+        subject_topic_facet, subject_geo_facet, subject_era_facet,
+        location_facet, location_holdings_id_display, location_display,
+        location_call_number_id_display,
+        url_munged_display, source_display, item_display,
+        shelfkey, reverse_shelfkey,
+        holdings_ss, items_ss, clio_id_display
+      </str>
+
+      <!-- facets -->
+      <bool name="facet">true</bool>
+      <int name="facet.mincount">1</int>
+      <int name="facet.limit">10</int>
+      <str name="facet.field">format</str>
+      <str name="f.format.facet.method">enum</str>
+      <str name="facet.field">lc_1letter_facet</str>
+      <str name="f.lc_1letter_facet.facet.sort">index</str>
+      <str name="f.lc_1letter_facet.facet.method">enum</str>
+      <str name="facet.field">lc_subclass_facet</str>
+      <str name="f.lc_subclass_facet.facet.sort">index</str>
+      <str name="f.lc_subclass_facet.facet.method">enum</str>
+      <str name="facet.field">language_facet</str>
+      <str name="f.language_facet.facet.method">enum</str>
+      <str name="facet.field">pub_date_sort</str>
+      <str name="facet.field">subject_geo_facet</str>
+      <str name="facet.field">subject_topic_facet</str>
+      <str name="facet.field">subject_era_facet</str>
+      <str name="facet.field">subject_form_facet</str>
+      <str name="facet.field">database_hilcc_facet</str>
+      <str name="facet.field">database_resource_type_facet</str>
+      <str name="facet.field">location_facet</str>
+      <str name="f.location_facet.facet.method">enum</str>
+      <str name="facet.field">author_facet</str>
+      <str name="facet.field">source_facet</str>
+
+      <!-- FOIA documents are left out of every search unless the request
+           says foia=include (NEXT-1645).  CLIO sends foia=include for
+           U.S. Government Information, for id look-ups (saved lists,
+           selected items, shelf browse), and when a URL carries
+           ?foia=include.  See the fq in "appends" below. -->
+      <str name="foia">exclude</str>
+    </lst>
+    <lst name="appends">
+      <!-- foia=include : no restriction;  anything else : drop FOIA records.
+           An "appends" fq cannot be removed by a request, only switched
+           by the foia parameter. -->
+      <str name="fq">{!switch case.include='*:*' default='*:* -format:"FOIA Document"' v=$foia}</str>
+    </lst>
+  </initParams>
+
+  <!-- PHASE 1 ONLY: single record by id for today's Rails,
+       select?qt=document&id=123.  {!term} matches the id exactly.
+       With routing on, Rails uses the built-in /get?ids=123 instead.
+       Delete this and the "document" handler in phase 2. -->
+  <initParams name="clio_document">
+    <lst name="defaults">
+      <str name="echoParams">all</str>
+      <str name="fl">*</str>
+      <int name="rows">1</int>
+      <str name="q">{!term f=id v=$id}</str>
+    </lst>
+  </initParams>
+
+  <!-- =================================================================
+       REQUEST HANDLERS
+       Implicit in Solr 9 and not repeated here: /get (real-time get,
+       used for record pages), /update, /update/json, /analysis/field,
+       /analysis/document, /admin/ping, /admin/luke, /terms, /debug/dump.
+       ================================================================= -->
+
+  <!-- Searches.  Default handler, so select (no qt), warming queries and
+       /admin/ping all land here.  PHASE 2: name="/select", no default. -->
+  <requestHandler name="search" class="solr.SearchHandler" initParams="clio_search" default="true"/>
+
+  <!-- PHASE 1 ONLY - see clio_document above -->
+  <requestHandler name="document" class="solr.SearchHandler" initParams="clio_document"/>
+
+  <!-- JSON output with df=text, for hand-run debugging -->
+  <requestHandler name="/query" class="solr.SearchHandler">
+    <lst name="defaults">
+      <str name="echoParams">explicit</str>
+      <str name="wt">json</str>
+      <str name="indent">true</str>
+      <str name="df">text</str>
+    </lst>
+  </requestHandler>
+
+  <!-- consecutive index terms for call-number browse / virtual bookshelf
+       (from Stanford sul-dlss/solrmarc-sw) -->
+  <searchComponent name="termsComp" class="solr.TermsComponent"/>
+  <requestHandler name="/alphaTerms" class="solr.SearchHandler">
+    <lst name="defaults">
+      <str name="echoParams">explicit</str>
+      <bool name="terms">true</bool>
+      <bool name="terms.lower.incl">true</bool>
+    </lst>
+    <arr name="components">
+      <str>termsComp</str>
+    </arr>
+  </requestHandler>
+
+  <!-- =================================================================
+       USER-MANAGED REPLICATION (non-SolrCloud)
+       One file for every node; choose the role with system properties:
+         leader:   -Dsolr.replication.leader=true
+         follower: -Dsolr.replication.follower=true
+                   -Dsolr.replication.leaderUrl=http://HOST:8983/solr/CORE/replication
+       Under SolrCloud leave both disabled (the defaults).
+       ================================================================= -->
+  <requestHandler name="/replication" class="solr.ReplicationHandler">
+    <lst name="leader">
+      <str name="enable">${solr.replication.leader:false}</str>
+      <str name="replicateAfter">commit</str>
+      <str name="replicateAfter">startup</str>
+      <str name="confFiles">schema.xml,mapping-apostropheish.txt</str>
+    </lst>
+    <lst name="follower">
+      <str name="enable">${solr.replication.follower:false}</str>
+      <str name="leaderUrl">${solr.replication.leaderUrl:}</str>
+      <str name="pollInterval">00:10:00</str>
+    </lst>
+  </requestHandler>
+
+</config>

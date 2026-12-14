@@ -218,6 +218,23 @@ end
 
 # private
 
+# Is the test Solr running the clio9 schema (config/solr/configsets/clio9)?
+# Detected by its text_identifier field type, through the read-only
+# Schema API.  Memoized for the whole run.
+def clio9_schema?
+  return $clio9_schema unless $clio9_schema.nil?
+  $clio9_schema = begin
+    SOLR.send_and_receive('schema/fieldtypes/text_identifier', method: :get)
+    true
+  rescue StandardError
+    false
+  end
+end
+
+def skip_unless_clio9_schema
+  skip 'needs the clio9 Solr schema' unless clio9_schema?
+end
+
 # send a GET request to the indicated Solr request handler with the indicated Solr parameters
 # @param solr_params [Hash] the key/value pairs to be sent to Solr as HTTP parameters
 # @param req_handler [String] the pathname of the desired Solr request handler (defaults to 'select')

@@ -40,7 +40,8 @@
 
     .databases_browse_by
       %div
-        = form_tag databases_index_path, :method => 'get', :class => 'form-inline' do
+        -# (no utf8=✓, no named button: they only lengthen the search URL)
+        = form_tag databases_index_path, :method => 'get', :class => 'form-inline', :enforce_utf8 => false do
           %div
             .browse_label Browse by discipline:
             = select_tag 'f[database_discipline_facet][]', options_for_select(discipline_codes.keys.sort.each  { |k| [k, discipline_codes[k]] }), :prompt => "All Disciplines", class: 'form-control input-sm'
@@ -51,4 +52,4 @@
 
           %div
             .browse_label
-            %button.btn.btn-default{:type => 'submit', :class => 'submit', :name => 'commit', :value => 'search'} Browse
+            %button.btn.btn-default{:type => 'submit', :class => 'submit'} Browse

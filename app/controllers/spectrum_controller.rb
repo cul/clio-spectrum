@@ -46,7 +46,8 @@ class SpectrumController < ApplicationController
        params['s.fq'].nil? && params['s.ff'].nil? ||
        (params['q'].to_s.empty? && 
        ['library_web', 'lweb'].include?(active_source))
-      flash.now[:error] = 'You cannot search with an empty string.' if params['commit']
+      # (the search button no longer sends commit=Search; an empty q= is a submitted search)
+      flash.now[:error] = 'You cannot search with an empty string.' if params['commit'] || params.key?('q')
     elsif @search_layout.nil?
       flash[:error] = 'No search layout specified'
       redirect_to root_path
@@ -290,7 +291,19 @@ class SpectrumController < ApplicationController
     params['guest'] = true
     params['guest'] = false if current_user.present?
     params['guest'] = false if @user_characteristics[:on_campus]
-    
+
+    # Items-per-page should be a persistent browser setting, as it was for
+    # Summon (see fix_summon_params).  Not for the Quicksearch bento panels,
+    # which show a fixed handful of results.
+    unless request.parameters['layout'] == 'quicksearch'
+      if params['results_per_page'] && (params['results_per_page'].to_i > 1)
+        set_browser_option('eds_per_page', params['results_per_page'])
+      else
+        eds_per_page = get_browser_option('eds_per_page')
+        params['results_per_page'] = eds_per_page if eds_per_page && (eds_per_page.to_i > 1)
+      end
+    end
+
     # Date range is tricky - new values are submitted as POST parameters,
     # but the previous values are possibly present in the POST target URL.
     if params['date_range']
@@ -344,10 +357,8 @@ class SpectrumController < ApplicationController
 
     fixed_params['source'] = source
 
-    # Exclude FOIA for catalog queries via Quicksearch JSON
-    if APP_CONFIG['foia_exclusion']
-      fixed_params['f'] = {'-format' => ['FOIA Document']} if source == 'catalog'
-    end
+    # NEXT-1645 - FOIA is left out of catalog results by the search itself
+    # (SearchBuilder#add_foia_to_solr), so no f[-format] parameter here
 
     # "results" is not the search results, it's the Search Engine object, in a
     # post-search-execution state.

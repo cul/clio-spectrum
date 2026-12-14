@@ -253,9 +253,27 @@ namespace :bibliographic do
       # create new traject indexer
       indexer = Traject::Indexer.new
 
+      # If blacklight.yml configuration has:
+      #   http://username:password@URL
+      # then pull out username and password to setup basic auth 
+      indexing_url = Blacklight.connection_config[:indexing_url] || Blacklight.connection_config[:url]
+      parsed_url = URI.parse(indexing_url)
+      solr_user = parsed_url.user
+      solr_password = parsed_url.password
+      parsed_url.user = parsed_url.password = nil  # strip credentials back out of the URL itself
+
+      http_client = HTTPClient.new
+      if solr_user
+        http_client.set_auth(parsed_url.to_s, solr_user, solr_password)
+        http_client.force_basic_auth = true
+      end
+
       # explicity set the settings
       indexer.settings do
-        provide 'solr.url', Blacklight.connection_config[:indexing_url] || Blacklight.connection_config[:url]
+        # provide 'solr.url', Blacklight.connection_config[:indexing_url] || Blacklight.connection_config[:url]
+        # provide 'solr.url', parsed_url.to_s
+        provide 'solr.update_url', "#{parsed_url}/update/json"
+        provide 'solr_json_writer.http_client', http_client
         provide 'debug_ascii_progress', true
         # 'debug' to see full traject options
         provide 'log.level', 'info'
@@ -290,9 +308,9 @@ namespace :bibliographic do
       begin
         # Nokogiri XML parser can't handle illegal control chars
         if filename.ends_with?('.xml')
-          Rails.logger.debug("---- cleaning #{filename}...")
+          Rails.logger.info("---- cleaning #{filename}...")
           clean_ingest_file(filename)
-          Rails.logger.debug('---- XML well-formedness check...')
+          Rails.logger.info('---- XML well-formedness check...')
           if File.exist?('/usr/bin/xmlwf')
             # Rails.logger.debug("----- running xmllint against #{filename}...")
             # output, status = Open3.capture2e("xmllint --noout #{filename}")

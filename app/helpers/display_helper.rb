@@ -296,7 +296,7 @@ module DisplayHelper
 
       when :all
         q = search_value
-        out << link_to(display_value, url_for(controller: 'catalog', action: 'index', q: q, search_field: 'all_fields', commit: 'search'))
+        out << link_to(display_value, url_for(controller: 'catalog', action: 'index', q: q))
 
       when :author
         # t880_indicator is not nil when data is from an 880 field (vernacular)
@@ -309,8 +309,11 @@ module DisplayHelper
           author_authority_link = buildAuthorAuthorityLink(search_value)
           author_authority_link = ''
 
-          # remove punctuation to match entries in author_facet
-          search_value = remove_punctuation(search_value)
+          # NEXT-1836 - the link must carry exactly the author_facet value.
+          # Trim with the same routine Traject used to build author_facet
+          # (lib/monkey_patches.rb), so "...1st century B.C." keeps its
+          # final period, as the facet value does.
+          search_value = Traject::Macros::Marc21.trim_punctuation(search_value.dup)
 
           out << link_to(display_value, url_for(:controller => 'catalog', :action => 'index', 'f[author_facet][]' => search_value)) + author_authority_link
         end
@@ -319,7 +322,7 @@ module DisplayHelper
         # NEXT-1317 - Incorrect search results for series with parenthesis
         # q = search_value
         q = '"' + search_value.delete('"') + '"'
-        out << link_to(display_value, url_for(controller: 'catalog', action: 'index', q: q, search_field: 'series_title', commit: 'search'))
+        out << link_to(display_value, url_for(controller: 'catalog', action: 'index', q: q, search_field: 'series_title'))
 
       when :serial
         q = search_value
@@ -416,8 +419,7 @@ module DisplayHelper
     link_to(display, url_for(controller: 'catalog',
                              action: 'index',
                              q: '"' + search + '"',
-                             search_field: 'subject',
-                             commit: 'search')
+                             search_field: 'subject')
             )
   end
 

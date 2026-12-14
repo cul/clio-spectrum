@@ -526,7 +526,7 @@ module Spectrum
             config.per_page = [10, 25, 50, 100]
             config.default_per_page = 10
             config.spell_max = 0
-            config.fetch_many_document_params = { fl: '*' }
+            config.fetch_many_document_params = { fl: '*', foia: 'include' }
           end
         # Else, we're in one of the single-source searches....
         else
@@ -542,7 +542,7 @@ module Spectrum
 
             config.add_search_field 'all_fields', label: 'All Fields'
             config.document_solr_request_handler = 'document'
-            config.fetch_many_document_params = { fl: '*' }
+            config.fetch_many_document_params = { fl: '*', foia: 'include' }
 
             case source
             when 'catalog'
@@ -690,8 +690,10 @@ module Spectrum
 
               config.default_solr_params = {
                 qt: 'search',
-                fq: ['{!raw f=format}US Government Document']
-                # fq: ['{!raw f=format}FOIA Document']
+                fq: ['{!raw f=format}US Government Document'],
+                # NEXT-1645 - FOIA documents are searched only here
+                # (the clio9 Solr config excludes them everywhere else)
+                foia: 'include'
               }
 
               config.add_facet_field 'format',

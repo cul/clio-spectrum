@@ -1,0 +1,344 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!--
+  CLIO (Blacklight) schema for Solr 9.x, written to carry forward to Solr 10.
+
+  Loaded by ClassicIndexSchemaFactory (see solrconfig.xml), so this file
+  must be named schema.xml and is edited by hand, not through the Schema API.
+
+  REQUIRES the analysis-extras module (ICU tokenizer, ICU folding,
+  ICU normalizer, ICU collation).  Enable it once per node:
+      SOLR_MODULES=analysis-extras        (solr.in.sh)
+   or -Dsolr.modules=analysis-extras
+   or <str name="modules">analysis-extras</str> in solr.xml
+  Do not use <lib> directives - they are deprecated in 9.x.
+
+  A full re-index is required when moving to this schema.
+
+  =====================================================================
+  PUNCTUATION RULES (NEXT-2065 and related tickets)
+  =====================================================================
+  1. WordDelimiterGraphFilter (WDGF) splits AND catenates at index time,
+     but only SPLITS at query time.  Lucene does not store positionLength,
+     so a query-time catenated token ("ny" for "N.Y.", "17561791" for
+     "1756-1791", "quranic" for "Qur'anic") cannot line up with the
+     flattened index inside a phrase.  That is why quoted phrases and
+     subject links containing periods, hyphens or apostrophes failed.
+     The split parts are always in the index at consecutive positions,
+     so a split-only query phrase matches.  Index-time catenation is
+     kept so unpunctuated queries ("NY", "wifi") still find punctuated
+     data ("N.Y.", "Wi-Fi").
+
+  2. Whitespace-delimited tokens made only of punctuation or symbols
+     (" : ", " - ", " / ", " = ", " & ") are removed by a char filter
+     before tokenizing, on both sides.  Previously WDGF dropped them
+     but left a position gap, so "manuals : companion" in the index
+     did not match the phrase "manuals: companion" (NEXT-1934), and a
+     lone "-" in a query became an unmatchable required clause
+     (NEXT-2165).
+
+  3. Apostrophe-like characters (modifier letters, curly quotes) are
+     mapped to ASCII apostrophe before tokenizing, on both sides
+     (mapping-apostropheish.txt; NEXT-824, NEXT-1066).
+
+  4. autoGeneratePhraseQueries="true" is NOT deprecated and is kept:
+     with sow=true (solrconfig.xml) a single typed term that splits
+     into several tokens ("N.Y.", "Wen-Chung") becomes a phrase.
+-->
+<schema name="clio" version="1.6">
+
+  <uniqueKey>id</uniqueKey>
+
+  <!-- =================================================================
+       FIELD TYPES
+       ================================================================= -->
+
+  <!-- Primitive types.  Point fields need docValues to sort or facet. -->
+  <fieldType name="string"  class="solr.StrField" sortMissingLast="true"/>
+  <fieldType name="boolean" class="solr.BoolField" sortMissingLast="true"/>
+  <fieldType name="int"     class="solr.IntPointField"    docValues="true" sortMissingLast="true"/>
+  <fieldType name="long"    class="solr.LongPointField"   docValues="true"/>
+  <fieldType name="float"   class="solr.FloatPointField"  docValues="true"/>
+  <fieldType name="double"  class="solr.DoublePointField" docValues="true"/>
+  <!-- docValues is required: "Added Earliest/Latest" sorts on acq_dt -->
+  <fieldType name="date"    class="solr.DatePointField"   docValues="true"/>
+  <fieldType name="binary"  class="solr.BinaryField"/>
+
+  <!-- Single-token, NFKC-normalized (no case folding).  Used for facets,
+       so precomposed and decomposed forms facet and filter together
+       (NEXT-1107). -->
+  <fieldType name="nfkc_string" class="solr.TextField" sortMissingLast="true">
+    <analyzer>
+      <tokenizer class="solr.KeywordTokenizerFactory"/>
+      <filter class="solr.ICUNormalizer2FilterFactory" form="nfkc" mode="compose"/>
+    </analyzer>
+  </fieldType>
+
+  <!-- text_general: the main full-text type (all *_txt fields, "text"). -->
+  <fieldType name="text_general" class="solr.TextField" positionIncrementGap="100"
+             autoGeneratePhraseQueries="true">
+    <analyzer type="index">
+      <charFilter class="solr.MappingCharFilterFactory" mapping="mapping-apostropheish.txt"/>
+      <!-- drop whitespace-bounded runs of punctuation/symbols: no position gaps -->
+      <charFilter class="solr.PatternReplaceCharFilterFactory"
+                  pattern="(?&lt;![^\s])[\p{P}\p{S}]+(?![^\s])" replacement=""/>
+      <tokenizer class="solr.WhitespaceTokenizerFactory"/>
+      <filter class="solr.ICUFoldingFilterFactory"/>
+      <filter class="solr.WordDelimiterGraphFilterFactory"
+              generateWordParts="1" generateNumberParts="1"
+              catenateWords="1" catenateNumbers="1" catenateAll="1"
+              splitOnCaseChange="1" splitOnNumerics="0"
+              preserveOriginal="0" stemEnglishPossessive="0"/>
+      <filter class="solr.FlattenGraphFilterFactory"/>
+      <filter class="solr.RemoveDuplicatesTokenFilterFactory"/>
+    </analyzer>
+    <analyzer type="query">
+      <charFilter class="solr.MappingCharFilterFactory" mapping="mapping-apostropheish.txt"/>
+      <charFilter class="solr.PatternReplaceCharFilterFactory"
+                  pattern="(?&lt;![^\s])[\p{P}\p{S}]+(?![^\s])" replacement=""/>
+      <tokenizer class="solr.WhitespaceTokenizerFactory"/>
+      <filter class="solr.ICUFoldingFilterFactory"/>
+      <!-- split only: no catenation at query time (see header, rule 1) -->
+      <filter class="solr.WordDelimiterGraphFilterFactory"
+              generateWordParts="1" generateNumberParts="1"
+              catenateWords="0" catenateNumbers="0" catenateAll="0"
+              splitOnCaseChange="1" splitOnNumerics="0"
+              preserveOriginal="0" stemEnglishPossessive="0"/>
+    </analyzer>
+  </fieldType>
+
+  <!-- text_identifier: like text_general, but hyphens between letters or
+       digits are removed first, so "978-90-04-26486-1", "9789004264861",
+       "1234-567X" and "1234567X" all match each other whichever form was
+       cataloged.  Used by isbn_txt, issn_txt and identifiers_txt. -->
+  <fieldType name="text_identifier" class="solr.TextField" positionIncrementGap="100"
+             autoGeneratePhraseQueries="true">
+    <analyzer type="index">
+      <charFilter class="solr.PatternReplaceCharFilterFactory"
+                  pattern="(?&lt;=[\p{L}\p{N}])[\-‐-―](?=[\p{L}\p{N}])" replacement=""/>
+      <charFilter class="solr.PatternReplaceCharFilterFactory"
+                  pattern="(?&lt;![^\s])[\p{P}\p{S}]+(?![^\s])" replacement=""/>
+      <tokenizer class="solr.WhitespaceTokenizerFactory"/>
+      <filter class="solr.ICUFoldingFilterFactory"/>
+      <filter class="solr.WordDelimiterGraphFilterFactory"
+              generateWordParts="1" generateNumberParts="1"
+              catenateWords="1" catenateNumbers="1" catenateAll="1"
+              splitOnCaseChange="1" splitOnNumerics="0"
+              preserveOriginal="0" stemEnglishPossessive="0"/>
+      <filter class="solr.FlattenGraphFilterFactory"/>
+      <filter class="solr.RemoveDuplicatesTokenFilterFactory"/>
+    </analyzer>
+    <analyzer type="query">
+      <charFilter class="solr.PatternReplaceCharFilterFactory"
+                  pattern="(?&lt;=[\p{L}\p{N}])[\-‐-―](?=[\p{L}\p{N}])" replacement=""/>
+      <charFilter class="solr.PatternReplaceCharFilterFactory"
+                  pattern="(?&lt;![^\s])[\p{P}\p{S}]+(?![^\s])" replacement=""/>
+      <tokenizer class="solr.WhitespaceTokenizerFactory"/>
+      <filter class="solr.ICUFoldingFilterFactory"/>
+      <filter class="solr.WordDelimiterGraphFilterFactory"
+              generateWordParts="1" generateNumberParts="1"
+              catenateWords="0" catenateNumbers="0" catenateAll="0"
+              splitOnCaseChange="1" splitOnNumerics="0"
+              preserveOriginal="0" stemEnglishPossessive="0"/>
+    </analyzer>
+  </fieldType>
+
+  <!-- text_starts_with: left-anchored phrase matching (NEXT-140, NEXT-234).
+       The whole value gets the sentinel prefix "aaaaaa", so a phrase query
+       only matches from the start of the value.  Leading and trailing
+       punctuation is trimmed first, and a value with no letters or digits
+       gets no sentinel at all (so a lone "-" yields no tokens). -->
+  <fieldType name="text_starts_with" class="solr.TextField" positionIncrementGap="100"
+             autoGeneratePhraseQueries="true">
+    <analyzer type="index">
+      <charFilter class="solr.MappingCharFilterFactory" mapping="mapping-apostropheish.txt"/>
+      <charFilter class="solr.PatternReplaceCharFilterFactory"
+                  pattern="(?s)^[\s\p{P}\p{S}]*(.*?[\p{L}\p{N}\p{M}])[\s\p{P}\p{S}]*$"
+                  replacement="aaaaaa$1"/>
+      <tokenizer class="solr.ICUTokenizerFactory"/>
+      <filter class="solr.ICUFoldingFilterFactory"/>
+      <filter class="solr.WordDelimiterGraphFilterFactory"
+              generateWordParts="1" generateNumberParts="1"
+              catenateWords="1" catenateNumbers="1" catenateAll="0"
+              splitOnCaseChange="1" splitOnNumerics="0"
+              preserveOriginal="0" stemEnglishPossessive="0"/>
+      <filter class="solr.FlattenGraphFilterFactory"/>
+      <filter class="solr.RemoveDuplicatesTokenFilterFactory"/>
+    </analyzer>
+    <analyzer type="query">
+      <charFilter class="solr.MappingCharFilterFactory" mapping="mapping-apostropheish.txt"/>
+      <charFilter class="solr.PatternReplaceCharFilterFactory"
+                  pattern="(?s)^[\s\p{P}\p{S}]*(.*?[\p{L}\p{N}\p{M}])[\s\p{P}\p{S}]*$"
+                  replacement="aaaaaa$1"/>
+      <tokenizer class="solr.ICUTokenizerFactory"/>
+      <filter class="solr.ICUFoldingFilterFactory"/>
+      <filter class="solr.WordDelimiterGraphFilterFactory"
+              generateWordParts="1" generateNumberParts="1"
+              catenateWords="0" catenateNumbers="0" catenateAll="0"
+              splitOnCaseChange="1" splitOnNumerics="0"
+              preserveOriginal="0" stemEnglishPossessive="0"/>
+    </analyzer>
+  </fieldType>
+
+  <!-- text_exact: fully-anchored matching, for relevancy boosts only
+       (boost_exact, title_exact; NEXT-415, NEXT-416, NEXT-486, NEXT-950).
+       Sentinels "aaaaaa" + "zzzzzz" wrap the whole value, so a phrase only
+       matches the complete value.  Leading articles are handled by copying
+       title_filing_txt (non-filing characters removed), not by stopwords.
+       No catenation on either side, so the token stream is never a graph. -->
+  <fieldType name="text_exact" class="solr.TextField" positionIncrementGap="100"
+             autoGeneratePhraseQueries="true">
+    <analyzer>
+      <charFilter class="solr.MappingCharFilterFactory" mapping="mapping-apostropheish.txt"/>
+      <charFilter class="solr.PatternReplaceCharFilterFactory"
+                  pattern="(?s)^[\s\p{P}\p{S}]*(.*?[\p{L}\p{N}\p{M}])[\s\p{P}\p{S}]*$"
+                  replacement="aaaaaa$1zzzzzz"/>
+      <tokenizer class="solr.ICUTokenizerFactory"/>
+      <filter class="solr.ICUFoldingFilterFactory"/>
+      <filter class="solr.WordDelimiterGraphFilterFactory"
+              generateWordParts="1" generateNumberParts="1"
+              catenateWords="0" catenateNumbers="0" catenateAll="0"
+              splitOnCaseChange="1" splitOnNumerics="1"
+              preserveOriginal="0" stemEnglishPossessive="1"/>
+    </analyzer>
+  </fieldType>
+
+  <!-- text_general_rev: reversed tokens for efficient leading-wildcard
+       queries.  Kept only so leading wildcards stay enabled; no field is
+       populated with it.  (Synonym filter removed: synonyms.txt held only
+       Solr sample entries.) -->
+  <fieldType name="text_general_rev" class="solr.TextField" positionIncrementGap="100">
+    <analyzer type="index">
+      <tokenizer class="solr.StandardTokenizerFactory"/>
+      <filter class="solr.LowerCaseFilterFactory"/>
+      <filter class="solr.ReversedWildcardFilterFactory" withOriginal="true"
+              maxPosAsterisk="3" maxPosQuestion="2" maxFractionAsterisk="0.33"/>
+    </analyzer>
+    <analyzer type="query">
+      <tokenizer class="solr.StandardTokenizerFactory"/>
+      <filter class="solr.LowerCaseFilterFactory"/>
+    </analyzer>
+  </fieldType>
+
+  <!-- alphaSort: single token, punctuation significant.  Shelf keys for
+       call-number browse via /alphaTerms (from Stanford sul-dlss/solrmarc-sw). -->
+  <fieldType name="alphaSort" class="solr.TextField" sortMissingLast="true" omitNorms="true">
+    <analyzer>
+      <tokenizer class="solr.KeywordTokenizerFactory"/>
+      <filter class="solr.ICUFoldingFilterFactory"/>
+      <filter class="solr.TrimFilterFactory"/>
+    </analyzer>
+  </fieldType>
+
+  <!-- collated_sort: Unicode collation for title_sort / author_sort.
+       Root locale, primary strength: case and diacritics are ignored,
+       spaces still sort before letters (word-by-word filing).
+       docValues-backed, so sorting needs no un-inverted heap. -->
+  <fieldType name="collated_sort" class="solr.ICUCollationField"
+             locale="" strength="primary"
+             docValues="true" sortMissingLast="true"/>
+
+  <!-- =================================================================
+       FIELDS
+       ================================================================= -->
+
+  <field name="id"        type="string" indexed="true" stored="true" required="true" multiValued="false"/>
+  <field name="_version_" type="long"   indexed="false" stored="false" docValues="true"/>
+  <field name="timestamp" type="date"   indexed="true" stored="true" default="NOW" multiValued="false"/>
+  <field name="mfhd_id"   type="string" indexed="true" stored="true" multiValued="true"/>
+  <field name="format"    type="string" indexed="true" stored="true" multiValued="true" docValues="true"/>
+
+  <!-- display-only -->
+  <field name="clio_id_display" type="string" indexed="false" stored="true" multiValued="false"/>
+  <!-- MARCXML can exceed the 32 KB docValues term limit: never docValues -->
+  <field name="marc_display"    type="string" indexed="false" stored="true" multiValued="false" docValues="false"/>
+
+  <!-- catch-all keyword field (Traject extract_all_marc_values) -->
+  <field name="text" type="text_general" indexed="true" stored="false" multiValued="true"/>
+
+  <!-- identifiers -->
+  <field name="identifiers_txt" type="text_identifier" indexed="true" stored="false" multiValued="true"/>
+  <field name="isbn_txt"        type="text_identifier" indexed="true" stored="true"  multiValued="true"/>
+  <field name="issn_txt"        type="text_identifier" indexed="true" stored="true"  multiValued="true"/>
+
+  <!-- relevancy boost field (populated from config/boosts.yml) -->
+  <field name="boost_exact" type="text_exact" indexed="true" stored="true" multiValued="true"/>
+
+  <!-- explicit facets (also covered by *_facet) -->
+  <field name="title_first_facet"   type="nfkc_string" indexed="true" stored="true" multiValued="true"/>
+  <field name="language_facet"      type="nfkc_string" indexed="true" stored="true" multiValued="true"/>
+  <field name="subject_topic_facet" type="nfkc_string" indexed="true" stored="true" multiValued="true"/>
+  <field name="subject_geo_facet"   type="nfkc_string" indexed="true" stored="true" multiValued="true"/>
+
+  <!-- publication year: sort, range facet (blacklight_range_limit) -->
+  <field name="pub_date_sort" type="int" indexed="true" stored="false" multiValued="false"/>
+
+  <!-- leading wildcard support (see text_general_rev) -->
+  <field name="text_rev" type="text_general_rev" indexed="true" stored="false" multiValued="true"/>
+
+  <!-- call number browse / virtual bookshelf -->
+  <field name="shelfkey"         type="alphaSort" indexed="true" stored="true" multiValued="true"/>
+  <field name="reverse_shelfkey" type="alphaSort" indexed="true" stored="true" multiValued="true"/>
+
+  <!-- =================================================================
+       DYNAMIC FIELDS
+       ================================================================= -->
+
+  <dynamicField name="*_i"   type="int"    indexed="true" stored="true"/>
+  <dynamicField name="*_is"  type="int"    indexed="true" stored="true" multiValued="true"/>
+  <dynamicField name="*_l"   type="long"   indexed="true" stored="true"/>
+  <dynamicField name="*_ls"  type="long"   indexed="true" stored="true" multiValued="true"/>
+  <dynamicField name="*_f"   type="float"  indexed="true" stored="true"/>
+  <dynamicField name="*_fs"  type="float"  indexed="true" stored="true" multiValued="true"/>
+  <dynamicField name="*_d"   type="double" indexed="true" stored="true"/>
+  <dynamicField name="*_ds"  type="double" indexed="true" stored="true" multiValued="true"/>
+  <dynamicField name="*_dt"  type="date"   indexed="true" stored="true"/>
+  <dynamicField name="*_dts" type="date"   indexed="true" stored="true" multiValued="true"/>
+  <dynamicField name="*_b"   type="boolean" indexed="true" stored="true"/>
+
+  <!-- holdings_ss / items_ss carry JSON that may be long: no docValues -->
+  <dynamicField name="*_s"   type="string" indexed="true" stored="true"/>
+  <dynamicField name="*_ss"  type="string" indexed="true" stored="true" multiValued="true"/>
+
+  <dynamicField name="*_t"   type="text_general" indexed="true" stored="true"/>
+  <dynamicField name="*_txt" type="text_general" indexed="true" stored="true" multiValued="true"/>
+  <dynamicField name="attr_*" type="text_general" indexed="true" stored="true" multiValued="true"/>
+
+  <dynamicField name="*_display"     type="string"           indexed="false" stored="true" multiValued="true"/>
+  <dynamicField name="*_facet"       type="nfkc_string"      indexed="true"  stored="true" multiValued="true"/>
+  <dynamicField name="*_sort"        type="collated_sort"    indexed="false" stored="true" multiValued="false"/>
+  <dynamicField name="*_starts_with" type="text_starts_with" indexed="true"  stored="false" multiValued="true"/>
+  <dynamicField name="*_exact"       type="text_exact"       indexed="true"  stored="false" multiValued="true"/>
+
+  <!-- =================================================================
+       COPY FIELDS
+       (copyField from a copyField destination does not chain in Solr)
+       ================================================================= -->
+
+  <!-- one identifiers field keeps the edismax clause count down -->
+  <copyField source="id"              dest="identifiers_txt"/>
+  <copyField source="isbn_txt"        dest="identifiers_txt"/>
+  <copyField source="issn_txt"        dest="identifiers_txt"/>
+  <copyField source="lccn_txt"        dest="identifiers_txt"/>
+  <copyField source="oclc_txt"        dest="identifiers_txt"/>
+  <copyField source="call_number_txt" dest="identifiers_txt"/>
+
+  <!-- left-anchored title matching -->
+  <copyField source="title_txt"             dest="title_starts_with"/>
+  <copyField source="subtitle_txt"          dest="title_starts_with"/>
+  <copyField source="title_addl_txt"        dest="title_starts_with"/>
+  <copyField source="title_series_txt"      dest="title_starts_with"/>
+  <copyField source="title_filing_txt"      dest="title_starts_with"/>
+  <copyField source="title_filing_full_txt" dest="title_starts_with"/>
+
+  <!-- fully-anchored title boost.  title_filing_txt lets "New Yorker"
+       match "The New Yorker".  245$b is left out on purpose: it lowers
+       fieldNorm for fully cataloged records ("JAMA" vs "JAMA : the
+       journal of..."). -->
+  <copyField source="title_txt"        dest="title_exact"/>
+  <copyField source="title_filing_txt" dest="title_exact"/>
+  <copyField source="title_series_txt" dest="title_exact"/>
+
+  <!-- Traject emits pub_date_txt as a single integer string -->
+  <copyField source="pub_date_txt" dest="pub_date_sort"/>
+
+</schema>

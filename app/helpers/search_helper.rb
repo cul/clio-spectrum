@@ -147,7 +147,8 @@ module SearchHelper
 
       # "Search" button
       # result += content_tag(:button, '<span class="glyphicon glyphicon-search icon-white"></span><span class="visible-lg">Search</span>'.html_safe, type: 'submit', class: 'btn basic_search_button btn-primary add-on', name: 'commit', value: 'Search')
-      search_button = content_tag(:button, '<span class="glyphicon glyphicon-search icon-white"></span> <span class="visible-lg-inline">Search</span>'.html_safe, type: 'submit', class: 'btn basic_search_button btn-primary form-control', name: 'commit', value: 'Search')
+      # no name/value: a named button adds "commit=Search" to every search URL
+      search_button = content_tag(:button, '<span class="glyphicon glyphicon-search icon-white"></span> <span class="visible-lg-inline">Search</span>'.html_safe, type: 'submit', class: 'btn basic_search_button btn-primary form-control')
 
       result += content_tag(:div, search_button, class: 'input-group-btn')
 

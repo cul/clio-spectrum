@@ -13,8 +13,10 @@ module DatasourcesHelper
     results
   end
 
+  # (an empty "q=" is an active query too: it lists every record; it used
+  # to be recognized by the commit=Search the form button sent)
   def active_query?
-    !(params['q'].to_s.empty? &&
+    !(params['q'].nil? &&
        params.keys.all? { |k| !k.include?('s.') } &&
        params['f'].to_s.empty? &&
        params['commit'].to_s.empty?
@@ -258,15 +260,8 @@ module DatasourcesHelper
       return articles_index_path('q' => query, 'new_search' => true)
     end
 
-    exclude_foia = '' 
-    if APP_CONFIG['foia_exclusion']
-      if (['catalog','new_arrivals'].include?(source))
-        exclude_foia = '&f[-format][]=FOIA+Document'
-      end
-    end
-
-
-    "/#{source}?" + { q: query }.to_query + exclude_foia
+    # NEXT-1645 - no FOIA parameter: searches leave FOIA out by default
+    "/#{source}?" + { q: query }.to_query
   end
 
   def datasource_switch_link(title, source, *args)

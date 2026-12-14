@@ -50,6 +50,37 @@ module CulFacetsHelper
     end
   end
 
+  # NEXT-1645, NEXT-1694 - FOIA records in the Format facet.
+  # Every search except U.S. Government Information leaves FOIA records out
+  # (SearchBuilder#add_foia_to_solr), so there is no f[-format] URL
+  # parameter any more.
+  # The Format facet still shows that default as "NOT FOIA Document" at the
+  # bottom of its list; its remove link adds foia=include to the search.
+  # As agreed in NEXT-1645, it is not echoed under "You searched for".
+  FOIA_FORMAT_VALUE = 'FOIA Document'.freeze
+  # FOIA records would otherwise turn up only in these searches (as before,
+  # when the f[-format] parameter was added only here); elsewhere the line
+  # would be noise
+  FOIA_FACET_SOURCES = %w[catalog new_arrivals].freeze
+
+  def solr_excludes_foia?
+    return false unless FOIA_FACET_SOURCES.include?(@source.to_s)
+    params['foia'] != 'include'
+  end
+
+  def render_default_foia_exclusion
+    include_params = search_state.to_h.except('page', :page).merge('foia' => 'include')
+    include_href = search_action_path(include_params)
+
+    content_tag(:span, class: 'facet-label') do
+      content_tag(:span, "NOT #{FOIA_FORMAT_VALUE}", class: 'selected') +
+        link_to(include_href, class: 'remove', title: 'Include FOIA documents') do
+          content_tag(:span, '', class: 'glyphicon glyphicon-remove') +
+            content_tag(:span, '[remove]', class: 'sr-only')
+        end
+    end
+  end
+
   # Override core blacklight render_constraints_helper_behavior.rb
   # module Blacklight::RenderConstraintsHelperBehavior#render_filter_element
   def render_filter_element(facet, values, localized_params)
